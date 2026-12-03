@@ -4,6 +4,17 @@ Hand-written. There are no version numbers: skills are distributed by the `skill
 compares git tree hashes rather than versions, so a version number here would be read by nothing.
 Entries are dated and describe what changed for someone who has these skills installed.
 
+## 2026-12-03
+
+Added `spring-cleaning`: an audit of everything agents are told about a repo — Claude auto-memories
+and the agentic docs (CLAUDE.md, CLAUDE.local.md, AGENTS.md, CONTEXT.md, ADRs, and what they link to).
+It finds stale, conflicting, duplicated, and misplaced content, checks the open items and reminders
+memories track against GitHub and JIRA, and asks you about every judgment call. Memories are backed up
+before they're edited; doc and small code fixes ship as one PR, one commit per change.
+
+- `spring-cleaning` — new; Gemini Neon audits independently when `agy` is connected, else Codex, else an Opus subagent
+- `setup-scott-carlson-skills` — prerequisite table lists `spring-cleaning`'s use of `gh`, Codex, and Gemini
+
 ## 2026-08-25
 
 Removed `to-adr` as a standalone skill. Its one job — reminding you to write ADRs before a reset
