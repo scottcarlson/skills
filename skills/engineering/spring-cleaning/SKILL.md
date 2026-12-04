@@ -34,11 +34,12 @@ want to switch first, or may have a reason to keep the current setup.
 
 Resolve, without delegating (these are one-liners):
 
-- **Repo root** — `git rev-parse --show-toplevel` from the primary checkout — and the **default
+- **Repo root** — the primary checkout, even if you were started inside a worktree:
+  `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"` — and the **default
   branch** — `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
 - **Memory directory.** If your system prompt names a persistent memory directory, use it. Otherwise
   derive it: `~/.claude/projects/<slug>/memory/`, where `<slug>` is the repo root's absolute path with
-  every `/` and `.` replaced by `-`. Always the *primary checkout's* path — a worktree has its own slug.
+  every character that isn't a letter or digit replaced by `-`. Always the *primary checkout's* path — a worktree has its own slug.
   If it doesn't exist, say so: the audit still runs over the docs.
 - **Run directory** — `$TMPDIR/spring-cleaning-<repo-name>-<YYYYMMDD-HHMM>/`. Every artifact below
   lands here.
@@ -213,7 +214,7 @@ Nothing outside the memories happens unless I select it here.
 
 Before touching any file git can't restore — memory files, `MEMORY.md`, `CLAUDE.local.md`, and a
 user-global file only if I said to edit it — copy each to
-`~/.claude/projects/<slug>/spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
+`<memory-dir>/../spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
 directory is a **sibling** of `memory/`, never inside it, so the memory loader never sees it. Write a
 `MANIFEST.md` there: per file, the original path, what's changing and why, and a one-line restore
 command (`cp <backup> <original>`). Keep the newest 5 run directories and delete older ones. Do this
