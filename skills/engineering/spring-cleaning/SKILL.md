@@ -200,7 +200,7 @@ two recurring kinds:
   pre-selected. Selected → that item is removed from its memory; the file is deleted only if nothing
   else is left in it. Unselected → the item stays, slimmed to only what's still open.
 - **Missed reminders** — for each: **drop**, **turn into a ticket** (the reminder references a JIRA
-  key → JIRA; otherwise a GitHub issue), or **keep**. Recommend "turn into a ticket" when the work is
+  key and the Atlassian MCP is available → JIRA; otherwise a GitHub issue), or **keep**. Recommend "turn into a ticket" when the work is
   still wanted: memory can't fire a reminder, so a deferred item kept there gets missed again.
 - **Stale ADRs** — never "edit the ADR". The choices are **supersede** (a new ADR, via step 7),
   **leave as-is**, or **fix the newer doc instead** (the ADR is right and the practice drifted).
@@ -214,8 +214,9 @@ option names its vehicle:
 - **Fix (commit in the PR)** — only for `repo-bug` items marked small: a doc line, a config one-liner.
 - **Open a GitHub issue** — for anything larger. This skill finds bugs; it doesn't do real code work.
 - **Close GitHub issue #N** — with a comment citing the evidence (the merging PR or commit).
-- **JIRA tickets are report-only.** List stale ones in the final report; never transition them — the
-  team's workflow owns JIRA status, and a transition notifies people.
+- **Existing JIRA tickets are report-only.** List stale ones in the final report; never transition them
+  — the team's workflow owns JIRA status, and a transition notifies people. The only JIRA write is a
+  *new* ticket for a missed reminder I chose to turn into one in Round B, created after step 8.
 
 Nothing outside the memories happens unless I select it here.
 
