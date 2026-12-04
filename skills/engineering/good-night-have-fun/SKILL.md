@@ -41,7 +41,8 @@ Non-negotiable, and the reason this skill can finish at all:
 | **Ticket** | A `ready-for-agent` child issue of the spec. One unit of work. |
 | **Gate** | The command that decides whether a ticket is green. Resolved once, in preflight. |
 | **Baseline** | The set of gate failures already present before the run started. |
-| **Run directory** | `.ig.good-night/gh-<spec>-<slug>/`. All state, all artifacts, gitignored. |
+| **Run directory** | `.ig.good-night/gh-<spec>-<slug>/`. All state, all artifacts, gitignored. Holds the run record only; the worktrees live elsewhere. |
+| **Worktree root** | `<primary-parent>/ig.<repo-dir-name>-worktrees/gnhf-<spec>-<slug>/`, outside the repo. Holds `wt-integration` and every `wt-<n>`. |
 | **Ledger** | `ledger.json` in the run directory. The run's memory. Read and write it only through `assets/ledger.sh`. |
 | **Envelope** | One ticket's `envelope-<n>.json`. What a subagent returns. |
 
@@ -205,8 +206,18 @@ away; a ticket worktree must never be the first place it fails.
 Create the integration branch `gnhf/<spec>-<slug>` from `origin/<base_branch>` in its own worktree:
 
 ```bash
-git worktree add .ig.good-night/gh-<spec>-<slug>/wt-integration -b gnhf/<spec>-<slug> origin/<base_branch>
+mkdir -p <worktree-root>
+git worktree add <worktree-root>/wt-integration -b gnhf/<spec>-<slug> origin/<base_branch>
 ```
+
+`<worktree-root>` is the Worktree root from the glossary. Resolve `<repo-dir-name>` and
+`<primary-parent>` from the **primary** checkout, the first `worktree` line of
+`git worktree list --porcelain`, not from `--show-toplevel`. The worktrees sit outside the repo and
+under a folder with **no leading dot** on purpose: a worktree under a dot-directory such as
+`.ig.good-night/` makes tools like `shopify theme check` ignore the repo's own ignore globs and
+report phantom errors, which would corrupt the baseline and every gate. The run directory stays
+inside the repo, since it is the record and `.ig.*` is already ignored. If `<worktree-root>` can't be
+created, **hard fail** and tell the user; they are still here.
 
 If preflight's `planning_docs` is non-empty, those are the decisions the planning session wrote
 before the run. They are not shipped yet, so they must not go to the base branch, and they must not
@@ -306,7 +317,7 @@ finished phase was never closed, rather than letting the next phase merge over t
 For each ticket, in parallel:
 
 ```bash
-git worktree add .ig.good-night/gh-<spec>-<slug>/wt-<n> -b gnhf/<spec>/<n>-<slug> <integration-branch>
+git worktree add <worktree-root>/wt-<n> -b gnhf/<spec>/<n>-<slug> <integration-branch>
 ```
 
 Then run the install command resolved in [§1.4](#14-resolve-the-gate) inside the worktree. Do it properly — do not symlink
@@ -317,7 +328,7 @@ abundance.** Trade it for correctness every time.
 ### 2.2 Implement one ticket
 
 One subagent per ticket, at the model triage chose, told to invoke `terse` first. Its prompt gives
-it: the worktree path, the ticket number, the gate command, the baseline, and the envelope path.
+it: the absolute worktree path (`<worktree-root>/wt-<n>`), the ticket number, the gate command, the baseline, and the envelope path.
 
 The subagent **reads `~/.agents/skills/implement/SKILL.md` and follows it as its protocol.** It
 cannot invoke that skill — it is user-invoked — but it can read the file, and that is the point:
@@ -498,5 +509,5 @@ useless.
 
 ### 3.4 Clean up
 
-Remove every remaining worktree. Leave the run directory — it is the record. Leave ticket branches
+Remove every remaining worktree, then `rmdir <worktree-root>` once it is empty. Leave the run directory — it is the record. Leave ticket branches
 pushed.

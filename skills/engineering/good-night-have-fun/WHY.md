@@ -81,3 +81,11 @@ more than a few idle slots overnight.
   night of unverifiable output is worth less than a night of sleep.
 - **When you need one ticket done well right now.** Use `/pre-implement` and `/implement`. This skill
   is for volume and for hours you were not going to be awake for anyway.
+
+**Worktrees live outside the repo, in a folder with no leading dot; the run record stays in.** Tools
+that read a repo's ignore config (`shopify theme check` and its `.theme-check.yml` globs) quietly
+ignore every glob when run from under a dot-directory, so a `.ig.good-night/<run>/wt-*` worktree
+reported 176 errors instead of the real 9, and the baseline was wrong before the run began. Under
+`<repo>/.claude/` the primary checkout's test runner picks up the worktrees' stale suites instead.
+So the worktrees go in `../ig.<repo>-worktrees/gnhf-<spec>-<slug>/`, one folder per repo, and only the
+run directory (envelopes, ledger, summary), which no tool scans, stays under `.ig.good-night/`.
