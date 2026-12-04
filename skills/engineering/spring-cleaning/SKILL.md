@@ -246,7 +246,8 @@ for doc-line edits, `fast-worker` for small code fixes. Each subagent commits it
 - **Superseding an ADR** — a `general-purpose` subagent writes the new ADR. Its prompt tells it to
   call the Skill tool with `"domain-modeling"` for the ADR format and numbering, and to add a
   "Superseded by" line to the old ADR — the only edit an old ADR ever gets. One commit for both.
-- **Gate.** If any commit touched code, config, or tests, find the repo's verification gate (its
+- **Gate.** If anything was committed — doc-only changes included, since some repos validate their docs —
+  find the repo's verification gate (its
   CLAUDE.md/AGENTS.md, then `package.json` scripts or CI config) and **run it yourself** in the worktree
   — never trust a subagent's reported pass. If it fails, check whether it also fails on
   `origin/<default>`; a failure the branch introduced means dropping that commit
