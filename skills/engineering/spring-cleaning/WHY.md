@@ -5,7 +5,7 @@
 Memories and agentic docs are instructions that load into every session, and nothing checks them.
 They're written in the moment, by whichever session was running, and they rot silently: a memory
 names a function that was renamed in July; CLAUDE.md says one thing and a memory says the opposite;
-a reminder to "spike this after PSD-146 ships" sits in memory long after PSD-146 shipped, because
+a reminder to "spike this after ABC-123 ships" sits in memory long after ABC-123 shipped, because
 memory can't fire anything. Each stale line costs tokens on every request and, worse, gets *obeyed*.
 
 Nobody audits these by hand because the failure is invisible — a wrong instruction looks exactly like
