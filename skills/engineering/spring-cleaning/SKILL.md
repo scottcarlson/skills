@@ -243,18 +243,20 @@ for doc-line edits, `fast-worker` for small code fixes. Each subagent commits it
   (`git rebase --onto <sha>^ <sha>`), re-recording the SHAs of every later commit, turning the dropped fix into an "Open a GitHub issue" item, and telling me.
 - Record each commit's **full** SHA (`git rev-parse HEAD`) for the PR description.
 
-If nothing was committed, skip to step 9's report, and remove the worktree and branch.
+If nothing was committed, remove the worktree and branch. Then, if Round C or Round B approved any
+issue to close or ticket to create, still go to step 8 — skip only its push and `gh pr create`. If
+nothing was approved outside the memories either, skip to step 9's report.
 
 ### 8. Confirm, then ship — hard stop
 
 **Show me everything team-visible at once**, and wait for my go-ahead:
 
-- the commit list (`git log origin/<default>..HEAD --oneline`);
-- the drafted PR title and description (below);
+- the commit list (`git log origin/<default>..HEAD --oneline`) and the drafted PR title and
+  description (below) — or "no repo changes, no PR" if step 7 committed nothing;
 - each issue to close, with its drafted closing comment;
 - each ticket or issue to create, with its drafted title and body.
 
-Once confirmed:
+Once confirmed (the first two only when there are commits):
 
 ```
 git push -u origin spring-cleaning/<date>
