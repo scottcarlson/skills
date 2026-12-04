@@ -132,7 +132,8 @@ defensible action, no judgment needed) or a **judgment call**. Kinds:
 - **stale-issue** — a GitHub issue or JIRA ticket a memory or doc references that looks finished or
   obsolete; cite why.
 - **repo-bug** — a defect outside memory and docs that the audit surfaced (a wrong doc line in a README,
-  a test leaking env vars). Mark it **small** (a contained doc line or config one-liner) or **large**.
+  a test leaking env vars). Mark it **small** (a few contained lines — doc, config, or code — with one obvious fix and no design
+  decision) or **large**.
 - **adr** — an ADR contradicted by current practice or a newer decision.
 
 **House audit** — a `general-purpose` subagent, pointed at the worktree, given `brief.md`. It may read
@@ -211,7 +212,7 @@ edit the global — that file applies to every repo I work in.
 **Round C — outside the memories.** One multi-select, asked **separately** from the memory edits. Each
 option names its vehicle:
 
-- **Fix (commit in the PR)** — only for `repo-bug` items marked small: a doc line, a config one-liner.
+- **Fix (commit in the PR)** — only for `repo-bug` items marked small (step 3's definition).
 - **Open a GitHub issue** — for anything larger. This skill finds bugs; it doesn't do real code work.
 - **Close GitHub issue #N** — with a comment citing the evidence (the merging PR or commit).
 - **Existing JIRA tickets are report-only.** List stale ones in the final report; never transition them
@@ -241,7 +242,8 @@ index for every deleted file name — none may remain.
 All approved doc fixes (Round A and B) and Round C "Fix" items go on the single
 `spring-cleaning/<date>` branch in the worktree, **one commit per change** — never batch two fixes
 into one commit, so any one can be dropped or reverted cleanly. Delegate the edits: `micro-worker`
-for doc-line edits, `fast-worker` for small code fixes. Each subagent commits its own change.
+for doc-line edits, `fast-worker` for small code or config fixes. Each subagent commits its own change;
+run them one at a time — parallel commits in one worktree collide.
 
 - **Commit messages** follow the repo's convention (check its CLAUDE.md/AGENTS.md, then
   `git log --oneline -20`); otherwise `docs: <plain description>` / `fix: <plain description>`. Don't
