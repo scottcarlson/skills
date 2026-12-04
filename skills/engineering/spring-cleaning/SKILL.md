@@ -27,7 +27,7 @@ tickets (team-visible). Steps 5 and 8 are hard stops. Never run this end-to-end 
 
 Reconciling conflicting instructions is judgment work, and a shallow run deletes things that mattered.
 Check the active model and reasoning effort. If the model isn't Opus or Fable, or the effort isn't
-`high`/`xhigh`, tell me what's currently set and **wait for my confirmation** before continuing — I may
+`high`, `xhigh`, or `max` — or you can't see the effort setting, which is common — tell me what's currently set and **wait for my confirmation** before continuing — I may
 want to switch first, or may have a reason to keep the current setup.
 
 ### 1. Preflight
