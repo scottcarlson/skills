@@ -98,11 +98,12 @@ only a count summary.
 | Claim kind | How it's checked |
 | --- | --- |
 | A path, file, or directory | Exists in the worktree? If it's untracked or gitignored (`.env`, build output, `CLAUDE.local.md`), check the primary checkout instead — a fresh worktree never has it. |
-| A function, flag, script, command, env var, config key | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
+| A function, flag, script, command, env var, config key **the repo owns** | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
+| An external CLI and its subcommands or flags (`gh auth status`, `jq -r`, `agy models`) | Never by grep — it isn't defined in the repo. `command -v <tool>`, then the tool's own `--help` for the subcommand or flag. Not installed, or the help can't settle it → `UNCHECKED`, never `missing`. |
 | A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR |
 | A JIRA key (`ABC-123`) | Atlassian MCP `getJiraIssue` → status, resolution date. No MCP → `UNCHECKED` |
 | A date-relative or conditional reminder ("after X ships", "revisit in Q3") | The trigger's current state, from the rows above |
-| A version, dependency, tool | Present in the lockfile / manifest? |
+| A version or dependency | Present in the lockfile / manifest? |
 
 The ledger records facts only — `exists` / `missing` / `open` / `closed 2026-06-24 by #412` — never a
 verdict. Both auditors judge from the same facts.
