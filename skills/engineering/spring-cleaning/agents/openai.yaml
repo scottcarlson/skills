@@ -1,0 +1,5 @@
+interface:
+  display_name: "Spring Cleaning"
+  short_description: "Audit memories and agent docs; fix, ask, and ship one PR"
+policy:
+  allow_implicit_invocation: false

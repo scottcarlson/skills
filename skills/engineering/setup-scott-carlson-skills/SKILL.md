@@ -39,16 +39,17 @@ Required, and what needs each one:
 | `to-spec`, `to-tickets` | `jira-intake` | The planning steps intake hands off to. |
 | `implement` | `pre-implement` | The command `pre-implement` tells you to run next. |
 | `code-review` | the pipeline | Closes each slice. |
+| `domain-modeling` | `spring-cleaning` | Called directly via the Skill tool to supersede a stale ADR. |
 
 **Other prerequisites.** Check what's actually present rather than assuming:
 
 | Prerequisite | Needed by | Check |
 | --- | --- | --- |
-| Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills | Is `getJiraIssue` among your tools? |
+| Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots | Is `get_design_context` among your tools? |
-| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review` | `gh auth status` |
-| Codex | `pr-review`'s peer-review step; tie-breaker in `jira-intake`'s planning protocol | Is a Codex integration available? |
-| Gemini via `agy` (optional) | second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
+| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `spring-cleaning` | `gh auth status` |
+| Codex | `pr-review`'s peer-review step; tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
+| Gemini via `agy` (optional) | second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | See section C. |
 
 **Local state.** `~/.claude/agents/` — which definitions already exist. `~/.claude/CLAUDE.md` — does
@@ -82,12 +83,13 @@ way — just be clear that the pipeline has a hole until this is done.
 Present the matrix from step 1 with what you actually found. For anything missing, say plainly which
 skills stop working and which degrade:
 
-- **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all.
+- **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all; `spring-cleaning`
+  leaves JIRA refs unchecked and files reminders as GitHub issues.
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
   Both still work.
-- **No `gh`** → the two PR skills cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
+- **No `gh`** → the two PR skills and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
 - **No Codex** → `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
-- **No Gemini (`agy`)** → `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner. Optional; nothing breaks.
+- **No Gemini (`agy`)** → `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional; nothing breaks.
 
 This section installs nothing. It is a report, and the user decides what to fix.
 
