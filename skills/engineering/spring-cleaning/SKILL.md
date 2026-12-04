@@ -49,7 +49,9 @@ Resolve, without delegating (these are one-liners):
   2. **Codex** (`codex:codex-rescue`) — only if Gemini isn't available.
   3. **A `deep-reasoner` subagent** (Opus) — only if neither is.
 
-  Tell me in one line which auditor will run and, if it isn't Gemini, why.
+  Tell me in one line which auditor will run and, if it isn't Gemini, why. If it's Gemini or Codex, say
+  too that the audit brief — every memory, `CLAUDE.local.md`, and the user-global files included — goes
+  to that vendor, and offer the `deep-reasoner` auditor instead if I'd rather it didn't.
 
 **Worktree.** Never touch the main checkout — I often have other sessions or my own work in it. Audit
 and edit in a worktree from the default branch, so what's audited is what the PR will be based on:
