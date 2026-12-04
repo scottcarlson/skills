@@ -90,7 +90,7 @@ summary.
 | Claim kind | How it's checked |
 | --- | --- |
 | A path, file, or directory | Exists in the worktree? |
-| A function, flag, script, command, env var, config key | `grep` hit in the worktree? Script in `package.json`/`Makefile`? |
+| A function, flag, script, command, env var, config key | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
 | A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR |
 | A JIRA key (`ABC-123`) | Atlassian MCP `getJiraIssue` → status, resolution date. No MCP → `UNCHECKED` |
 | A date-relative or conditional reminder ("after X ships", "revisit in Q3") | The trigger's current state, from the rows above |
