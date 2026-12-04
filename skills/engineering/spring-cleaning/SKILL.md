@@ -70,9 +70,10 @@ exists from an earlier run, show me and ask before reusing or removing it.
 If the primary checkout is on a branch other than the default, or has uncommitted changes to any
 agentic doc, tell me in one line — the audit covers the default branch, not that work.
 
-`CLAUDE.local.md` is usually untracked, so it won't be in the worktree: audit and edit it at its path
-in the primary checkout. That is the one exception to the worktree rule, and it's backed up like a
-memory (step 6).
+`CLAUDE.local.md` is usually untracked — check each one with `git ls-files --error-unmatch <path>`.
+**Untracked or ignored**, it won't be in the worktree: audit and edit it at its path in the primary
+checkout. That is the one exception to the worktree rule, and it's backed up like a memory (step 6).
+**Tracked**, it's an ordinary doc: audit and edit the worktree's copy and commit it like any other fix.
 
 ### 2. Inventory and claims ledger
 
@@ -227,7 +228,7 @@ Nothing outside the memories happens unless I select it here.
 
 ### 6. Back up, then apply memory edits
 
-Before touching any file git can't restore — memory files, `MEMORY.md`, `CLAUDE.local.md`, and a
+Before touching any file git can't restore — memory files, `MEMORY.md`, an untracked `CLAUDE.local.md`, and a
 user-global file only if I said to edit it — copy each to
 `<memory-dir>/../spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
 directory is a **sibling** of `memory/`, never inside it, so the memory loader never sees it. Write a
@@ -335,7 +336,7 @@ Print, short:
 - **Issues** — closed and opened, with URLs. **Tickets** — created, with keys.
 - **Report-only** — stale JIRA tickets I should move myself, with keys and evidence; conflicts with
   user-global files I chose not to fix.
-- **Uncommitted** — anything edited but not committed (`CLAUDE.local.md`).
+- **Uncommitted** — anything edited but not committed (an untracked `CLAUDE.local.md`).
 
 Remove the worktree (`git worktree remove <path>`) once the branch is pushed — the branch stays on the
 remote. Leave the run directory; `$TMPDIR` clears itself.
