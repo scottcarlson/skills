@@ -51,7 +51,9 @@ Resolve, without delegating (these are one-liners):
 
   Tell me in one line which auditor will run and, if it isn't Gemini, why. If it's Gemini or Codex, say
   too that the audit brief — every memory, `CLAUDE.local.md`, and the user-global files included — goes
-  to that vendor, and offer the `deep-reasoner` auditor instead if I'd rather it didn't.
+  to that vendor, offer the `deep-reasoner` auditor instead, and **wait for my answer** — nothing is
+  sent until I've chosen. If step 3 later falls through to a different outside vendor, ask again before
+  sending it the brief.
 
 **Worktree.** Never touch the main checkout — I often have other sessions or my own work in it. Audit
 and edit in a worktree from the default branch, so what's audited is what the PR will be based on:
@@ -156,7 +158,8 @@ the repo to verify beyond the ledger. Writes `house-findings.md`.
   the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed.
   Gemini can't write files, so the redirect is what produces `auditor-findings.md` — don't read the
   response into your own context. Never pass `--dangerously-skip-permissions`. If it errors, one
-  reasonable retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one line.
+  reasonable retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one
+  line — Codex is another outside vendor, so step 1's question comes first.
 - **Codex** — `codex:codex-rescue`, pointed at the worktree, given the brief path. Tell it to mimic
   terse style and keep identifiers and errors exact. If Codex is unreachable or out of credits after one
   retry, fall through to `deep-reasoner`. Slow or disagreeable is not a reason to fall through.
