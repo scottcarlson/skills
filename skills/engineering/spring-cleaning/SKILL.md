@@ -35,7 +35,9 @@ want to switch first, or may have a reason to keep the current setup.
 Resolve, without delegating (these are one-liners):
 
 - **Repo root** — the primary checkout, even if you were started inside a worktree:
-  `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"` — and the **default
+  the first `worktree` line of `git worktree list --porcelain` (`git worktree list --porcelain | sed -n
+  '1s/^worktree //p'`). Not the parent of `--git-common-dir`: in a submodule or a repo cloned with
+  `--separate-git-dir`, that's not the checkout, and the memory slug comes out wrong. Also find the **default
   branch** — `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
 - **Memory directory.** If your system prompt names a persistent memory directory, use it. Otherwise
   derive it: `~/.claude/projects/<slug>/memory/`, where `<slug>` is the repo root's absolute path with
