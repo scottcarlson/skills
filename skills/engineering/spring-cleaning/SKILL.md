@@ -1,6 +1,6 @@
 ---
 name: spring-cleaning
-description: Audit everything agents are told about this repo — Claude auto-memories plus the agentic docs (CLAUDE.md, CLAUDE.local.md, AGENTS.md, CONTEXT.md, ADRs, and whatever they link to) — for stale, conflicting, duplicated, or misplaced content, and for open items, missed reminders, and stale issues they track. Two blind audits (one in-house, one independent: Gemini Neon via `agy`, else Codex, else an Opus subagent) are reconciled by an adjudicator subagent, then it asks you about every judgment call. Backs up memories before editing them, commits doc and small code fixes one-per-change on a single branch, and opens one PR, closes stale GitHub issues, and files tickets only after you confirm.
+description: Audit everything agents are told about this repo — Claude auto-memories plus the agentic docs (CLAUDE.md, CLAUDE.local.md, AGENTS.md, CONTEXT.md, ADRs, and whatever they link to) — for stale, conflicting, duplicated, or misplaced content, and for open items, missed reminders, and stale issues they track. Two blind audits (one in-house, one independent — Gemini Neon via `agy`, else Codex, else an Opus subagent) are reconciled by an adjudicator subagent, then it asks you about every judgment call. Backs up memories before editing them, commits doc and small code fixes one-per-change on a single branch, and opens one PR, closes stale GitHub issues, and files tickets only after you confirm.
 disable-model-invocation: true
 ---
 
