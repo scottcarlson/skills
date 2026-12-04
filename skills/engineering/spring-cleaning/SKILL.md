@@ -106,7 +106,9 @@ Completion: both files exist; you hold a digest like "23 memories, 9 docs, 4 ADR
 
 ### 3. Two blind audits, in parallel
 
-Write **one audit brief** to `brief.md`: the inventory, the ledger, and the asks below. Then launch the
+Write **one audit brief** to `brief.md`: the inventory, the ledger, and the asks below — the shared
+body only. Each auditor's own opening lines (`terse`, "may read the repo", Gemini's no-tools line) go
+in its prompt, never in `brief.md`. Then launch the
 house audit and the independent audit **in a single message**, blind to each other — neither sees the
 other's output, and neither is told what you expect.
 
@@ -137,12 +139,13 @@ the repo to verify beyond the ledger. Writes `house-findings.md`.
 - **Gemini Neon** — headless and read-only, with the brief inline:
 
   ```
-  agy -p "$(cat <run-dir>/brief.md)" --model gemini-4-neon-high --mode plan --output-format json
+  agy -p "$(printf 'Everything you need is in this prompt; do not run commands or read files.\n\n'; cat <run-dir>/brief.md)" \
+    --model gemini-4-neon-high --mode plan --output-format json
   ```
 
-  The brief must be self-contained — open it with "Everything you need is in this prompt; do not run
-  commands or read files." In `--mode plan` its shell is denied, and pointing it at a file instead of
-  inlining makes it stop without answering; that's why the ledger exists — it hands Gemini the facts it
+  The prompt must be self-contained, so it opens with the no-tools line above — Gemini only; the house
+  audit and Codex do read the repo. In `--mode plan` its shell is denied, and pointing it at a file
+  instead of inlining makes it stop without answering; that's why the ledger exists — it hands Gemini the facts it
   can't check itself. If the brief is too large to inline, keep every memory, every root-level doc, and
   the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed. Read
   the `response` field. Never pass `--dangerously-skip-permissions`. If it errors, one reasonable
