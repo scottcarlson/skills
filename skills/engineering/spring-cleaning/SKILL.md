@@ -231,7 +231,10 @@ user-global file only if I said to edit it — copy each to
 `<memory-dir>/../spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
 directory is a **sibling** of `memory/`, never inside it, so the memory loader never sees it. Write a
 `MANIFEST.md` there: per file, the original path, what's changing and why, and a one-line restore
-command (`cp <backup> <original>`). Keep the newest 5 run directories and delete older ones. Do this
+command (`cp <backup> <original>`). Backups are **write-once per original path**: if this run's
+directory already holds a copy of a file, never copy it again — the first copy is the pre-run state the
+restore command must bring back. Later changes to the same file only append a line to `MANIFEST.md`,
+never rewrite it. Keep the newest 5 run directories and delete older ones. Do this
 yourself with `cp` — it's deterministic and must not be skipped.
 
 Then spawn a `micro-worker` with the approved memory edits (delete / rewrite / merge / slim, each
@@ -290,8 +293,8 @@ gh issue create --title "<title>" --body-file <path>
 
 New JIRA tickets go through the Atlassian MCP's `createJiraIssue`, in the project the reminder named.
 
-Only after a ticket or issue for a missed reminder exists, delete that reminder from memory (copy it to
-step 6's backup directory and `MANIFEST.md` first; keep `MEMORY.md` in sync) — the tracker holds it now. If I decline step 8, or creating it
+Only after a ticket or issue for a missed reminder exists, delete that reminder from memory (back up the file and `MEMORY.md` first under step 6's write-once
+rule, so a file already copied isn't copied again, and append to `MANIFEST.md`; keep `MEMORY.md` in sync) — the tracker holds it now. If I decline step 8, or creating it
 fails, the reminder stays in memory and step 9 says so.
 
 **PR title** follows the repo's convention for PR titles; otherwise `chore: 🧹 spring cleaning`.
