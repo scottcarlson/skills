@@ -56,3 +56,10 @@ what `ls` said.
   different job.
 - **On a weaker model or low effort.** Step 0 stops you for a reason: a shallow reconciliation deletes
   things that mattered, and memory deletions don't come back without the backup.
+
+## Neighbours
+
+Off the pipeline — maintenance between features, not a step in one. Run it on the default branch
+when no feature work is in flight. It shares `pr-review`'s write shape (worktree, one commit per
+change, hard stop before anything team-visible), and hands ADR supersession to `domain-modeling`
+rather than restating its format.
