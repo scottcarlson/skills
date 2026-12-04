@@ -236,7 +236,11 @@ yourself with `cp` — it's deterministic and must not be skipped.
 
 Then spawn a `micro-worker` with the approved memory edits (delete / rewrite / merge / slim, each
 fully specified — no judgment left to it). Leave out any reminder I chose to **turn into a ticket**:
-its memory stays untouched until step 8 has actually created the ticket. It also keeps `MEMORY.md` in sync: one pointer line per
+its memory stays untouched until step 8 has actually created the ticket. Leave out, too, the removal
+half of any **move from memory into a repo doc** (a `misplaced` finding): the doc change is only a
+commit on an unmerged branch, and the gate, a declined step 8, or a rejected PR can drop it. The memory
+stays as it is, step 9 lists it as a pending removal, and once the PR merges the next run flags it as a
+duplicate of the doc. It also keeps `MEMORY.md` in sync: one pointer line per
 remaining memory, none for deleted ones. Verify yourself: `ls` the memory directory and `grep` the
 index for every deleted file name — none may remain.
 
@@ -318,7 +322,8 @@ full SHAs only.
 
 Print, short:
 
-- **Memories** — kept / slimmed / merged / deleted counts, and the backup path.
+- **Memories** — kept / slimmed / merged / deleted counts, and the backup path. **Pending removal** —
+  memories moved into a repo doc, left in place until that PR merges.
 - **PR** — URL, or "no repo changes".
 - **Issues** — closed and opened, with URLs. **Tickets** — created, with keys.
 - **Report-only** — stale JIRA tickets I should move myself, with keys and evidence; conflicts with
