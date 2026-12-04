@@ -267,6 +267,9 @@ run them one at a time — parallel commits in one worktree collide.
   — never trust a subagent's reported pass. If it fails, check whether it also fails on
   `origin/<default>`; a failure the branch introduced means dropping that commit
   (`git rebase --onto <sha>^ <sha>`), re-recording the SHAs of every later commit, turning the dropped fix into an "Open a GitHub issue" item, and telling me.
+  Dropping a commit changes the tree, so **rerun the gate and the baseline comparison after every
+  drop**, until no failure the branch introduced remains. If one remains that no single commit
+  explains, stop and tell me — step 8 never ships a branch that fails where the default branch passes.
 - Record each commit's **full** SHA (`git rev-parse HEAD`) for the PR description.
 
 If nothing was committed, remove the worktree and branch. Then, if Round C or Round B approved any
