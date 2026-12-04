@@ -293,16 +293,20 @@ nothing was approved outside the memories either, skip to step 9's report.
 - each issue to close, with its drafted closing comment;
 - each ticket or issue to create, with its drafted title and body.
 
-Once confirmed (the first two only when there are commits):
+Once confirmed, in this order. Issues and tickets come **first**, because the PR description links
+them and their numbers don't exist until they're created. The draft you showed me holds placeholders
+for them.
 
 ```
-git push -u origin spring-cleaning/<date>
+gh issue create --title "<title>" --body-file <path>      # each approved issue; record its URL
+# fill the new issue URLs and ticket keys into <run-dir>/pr-body.md's Related section
+git push -u origin spring-cleaning/<date>                  # these two only when there are commits
 gh pr create --base <default> --head spring-cleaning/<date> --title "<title>" --body-file <run-dir>/pr-body.md
 gh issue close <issue-url> --comment "<comment>"
-gh issue create --title "<title>" --body-file <path>
 ```
 
-New JIRA tickets go through the Atlassian MCP's `createJiraIssue`, in the project the reminder named.
+New JIRA tickets go through the Atlassian MCP's `createJiraIssue`, in the project the reminder named,
+at the same point as `gh issue create` — before the PR.
 
 Only after a ticket or issue for a missed reminder exists, delete that reminder from memory (back up the file and `MEMORY.md` first under step 6's write-once
 rule, so a file already copied isn't copied again, and append to `MANIFEST.md`; keep `MEMORY.md` in sync) — the tracker holds it now. If I decline step 8, or creating it
