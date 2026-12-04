@@ -71,8 +71,9 @@ memory (step 6).
 
 ### 2. Inventory and claims ledger
 
-Spawn one `fast-worker` subagent, pointed at the worktree. It writes two files and returns only a count
-summary.
+Spawn one `fast-worker` subagent, pointed at the worktree — and at the primary checkout for untracked
+files such as `CLAUDE.local.md`, which a fresh worktree doesn't have. It writes two files and returns
+only a count summary.
 
 **`inventory.md`** — every file in scope, each with its path, tracked/untracked, last-commit date
 (`git log -1 --format=%cs -- <path>`), and full contents:
@@ -89,7 +90,7 @@ summary.
 
 | Claim kind | How it's checked |
 | --- | --- |
-| A path, file, or directory | Exists in the worktree? |
+| A path, file, or directory | Exists in the worktree? If it's untracked or gitignored (`.env`, build output, `CLAUDE.local.md`), check the primary checkout instead — a fresh worktree never has it. |
 | A function, flag, script, command, env var, config key | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
 | A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR |
 | A JIRA key (`ABC-123`) | Atlassian MCP `getJiraIssue` → status, resolution date. No MCP → `UNCHECKED` |
