@@ -140,16 +140,18 @@ the repo to verify beyond the ledger. Writes `house-findings.md`.
 
   ```
   agy -p "$(printf 'Everything you need is in this prompt; do not run commands or read files.\n\n'; cat <run-dir>/brief.md)" \
-    --model gemini-4-neon-high --mode plan --output-format json
+    --model gemini-4-neon-high --mode plan --output-format json \
+    > <run-dir>/auditor-raw.json && jq -r .response <run-dir>/auditor-raw.json > <run-dir>/auditor-findings.md
   ```
 
   The prompt must be self-contained, so it opens with the no-tools line above — Gemini only; the house
   audit and Codex do read the repo. In `--mode plan` its shell is denied, and pointing it at a file
   instead of inlining makes it stop without answering; that's why the ledger exists — it hands Gemini the facts it
   can't check itself. If the brief is too large to inline, keep every memory, every root-level doc, and
-  the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed. Read
-  the `response` field. Never pass `--dangerously-skip-permissions`. If it errors, one reasonable
-  retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one line.
+  the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed.
+  Gemini can't write files, so the redirect is what produces `auditor-findings.md` — don't read the
+  response into your own context. Never pass `--dangerously-skip-permissions`. If it errors, one
+  reasonable retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one line.
 - **Codex** — `codex:codex-rescue`, pointed at the worktree, given the brief path. Tell it to mimic
   terse style and keep identifiers and errors exact. If Codex is unreachable or out of credits after one
   retry, fall through to `deep-reasoner`. Slow or disagreeable is not a reason to fall through.
