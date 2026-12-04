@@ -104,7 +104,7 @@ only a count summary.
 | A path, file, or directory | Exists in the worktree? If it's untracked or gitignored (`.env`, build output, `CLAUDE.local.md`), check the primary checkout instead — a fresh worktree never has it. |
 | A function, flag, script, command, env var, config key **the repo owns** | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
 | An external CLI and its subcommands or flags (`gh auth status`, `jq -r`, `agy models`) | Never by grep — it isn't defined in the repo. `command -v <tool>`, then the tool's own `--help` for the subcommand or flag. Not installed, or the help can't settle it → `UNCHECKED`, never `missing`. |
-| A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR |
+| A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR, and its **canonical URL** (`--json url`) — a bare `#123` means this repo, a URL may name another one |
 | A JIRA key (`ABC-123`) | Atlassian MCP `getJiraIssue` → status, resolution date. No MCP → `UNCHECKED` |
 | A date-relative or conditional reminder ("after X ships", "revisit in Q3") | The trigger's current state, from the rows above |
 | A version or dependency | Present in the lockfile / manifest? |
@@ -222,7 +222,8 @@ option names its vehicle:
 
 - **Fix (commit in the PR)** — only for `repo-bug` items marked small (step 3's definition).
 - **Open a GitHub issue** — for anything larger. This skill finds bugs; it doesn't do real code work.
-- **Close GitHub issue #N** — with a comment citing the evidence (the merging PR or commit).
+- **Close GitHub issue `<owner>/<repo>#N`** — with a comment citing the evidence (the merging PR or commit).
+  Carry the issue's canonical URL from the ledger through approval; never shorten it to a bare number.
 - **Existing JIRA tickets are report-only.** List stale ones in the final report; never transition them
   — the team's workflow owns JIRA status, and a transition notifies people. The only JIRA write is a
   *new* ticket for a missed reminder I chose to turn into one in Round B, created after step 8.
@@ -295,7 +296,7 @@ Once confirmed (the first two only when there are commits):
 ```
 git push -u origin spring-cleaning/<date>
 gh pr create --base <default> --head spring-cleaning/<date> --title "<title>" --body-file <run-dir>/pr-body.md
-gh issue close <n> --comment "<comment>"
+gh issue close <issue-url> --comment "<comment>"
 gh issue create --title "<title>" --body-file <path>
 ```
 
@@ -323,7 +324,7 @@ fails, the reminder stays in memory and step 9 says so.
 where the auditors disagreed and how it was settled.
 
 ### 🔗 Related
-- Closes #<n> (stale) · Opened #<n> (from a missed reminder or a large finding)
+- Closes <owner>/<repo>#<n> (stale) · Opened #<n> (from a missed reminder or a large finding)
 ```
 
 Omit any section with nothing in it. Build `<repo-url>` from `gh repo view --json url -q .url`; link
