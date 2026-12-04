@@ -39,12 +39,13 @@ Required, and what needs each one:
 | `to-spec`, `to-tickets` | `jira-intake` | The planning steps intake hands off to. |
 | `implement` | `pre-implement` | The command `pre-implement` tells you to run next. |
 | `code-review` | the pipeline | Closes each slice. |
+| `domain-modeling` | `spring-cleaning` | Called directly via the Skill tool to supersede a stale ADR. |
 
 **Other prerequisites.** Check what's actually present rather than assuming:
 
 | Prerequisite | Needed by | Check |
 | --- | --- | --- |
-| Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills | Is `getJiraIssue` among your tools? |
+| Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots | Is `get_design_context` among your tools? |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `spring-cleaning` | `gh auth status` |
 | Codex | `pr-review`'s peer-review step; tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
@@ -82,7 +83,8 @@ way — just be clear that the pipeline has a hole until this is done.
 Present the matrix from step 1 with what you actually found. For anything missing, say plainly which
 skills stop working and which degrade:
 
-- **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all.
+- **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all; `spring-cleaning`
+  leaves JIRA refs unchecked and files reminders as GitHub issues.
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
   Both still work.
 - **No `gh`** → the two PR skills and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.

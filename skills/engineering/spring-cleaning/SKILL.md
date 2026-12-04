@@ -1,6 +1,6 @@
 ---
 name: spring-cleaning
-description: Audit everything agents are told about this repo — Claude auto-memories plus the agentic docs (CLAUDE.md, CLAUDE.local.md, AGENTS.md, CONTEXT.md, ADRs, and whatever they link to) — for stale, conflicting, duplicated, or misplaced content, and for open items, missed reminders, and stale issues they track. Two blind audits (one in-house, one independent: Gemini Neon via `agy`, else Codex, else an Opus subagent) are reconciled by an adjudicator subagent, then it asks you about every judgment call. Backs up memories before editing them, commits doc and small code fixes one-per-change on a single branch, and opens one PR, closes stale GitHub issues, and files tickets only after you confirm.
+description: Audit everything agents are told about this repo — Claude auto-memories plus the agentic docs (CLAUDE.md, CLAUDE.local.md, AGENTS.md, CONTEXT.md, ADRs, and whatever they link to) — for stale, conflicting, duplicated, or misplaced content, and for open items, missed reminders, and stale issues they track. Two blind audits (one in-house, one independent — Gemini Neon via `agy`, else Codex, else an Opus subagent) are reconciled by an adjudicator subagent, then it asks you about every judgment call. Backs up memories before editing them, commits doc and small code fixes one-per-change on a single branch, and opens one PR, closes stale GitHub issues, and files tickets only after you confirm.
 disable-model-invocation: true
 ---
 
@@ -27,18 +27,19 @@ tickets (team-visible). Steps 5 and 8 are hard stops. Never run this end-to-end 
 
 Reconciling conflicting instructions is judgment work, and a shallow run deletes things that mattered.
 Check the active model and reasoning effort. If the model isn't Opus or Fable, or the effort isn't
-`high`/`xhigh`, tell me what's currently set and **wait for my confirmation** before continuing — I may
+`high`, `xhigh`, or `max` — or you can't see the effort setting, which is common — tell me what's currently set and **wait for my confirmation** before continuing — I may
 want to switch first, or may have a reason to keep the current setup.
 
 ### 1. Preflight
 
 Resolve, without delegating (these are one-liners):
 
-- **Repo root** — `git rev-parse --show-toplevel` from the primary checkout — and the **default
+- **Repo root** — the primary checkout, even if you were started inside a worktree:
+  `dirname "$(git rev-parse --path-format=absolute --git-common-dir)"` — and the **default
   branch** — `gh repo view --json defaultBranchRef -q .defaultBranchRef.name`.
 - **Memory directory.** If your system prompt names a persistent memory directory, use it. Otherwise
   derive it: `~/.claude/projects/<slug>/memory/`, where `<slug>` is the repo root's absolute path with
-  every `/` and `.` replaced by `-`. Always the *primary checkout's* path — a worktree has its own slug.
+  every character that isn't a letter or digit replaced by `-`. Always the *primary checkout's* path — a worktree has its own slug.
   If it doesn't exist, say so: the audit still runs over the docs.
 - **Run directory** — `$TMPDIR/spring-cleaning-<repo-name>-<YYYYMMDD-HHMM>/`. Every artifact below
   lands here.
@@ -48,7 +49,9 @@ Resolve, without delegating (these are one-liners):
   2. **Codex** (`codex:codex-rescue`) — only if Gemini isn't available.
   3. **A `deep-reasoner` subagent** (Opus) — only if neither is.
 
-  Tell me in one line which auditor will run and, if it isn't Gemini, why.
+  Tell me in one line which auditor will run and, if it isn't Gemini, why. If it's Gemini or Codex, say
+  too that the audit brief — every memory, `CLAUDE.local.md`, and the user-global files included — goes
+  to that vendor, and offer the `deep-reasoner` auditor instead if I'd rather it didn't.
 
 **Worktree.** Never touch the main checkout — I often have other sessions or my own work in it. Audit
 and edit in a worktree from the default branch, so what's audited is what the PR will be based on:
@@ -71,8 +74,9 @@ memory (step 6).
 
 ### 2. Inventory and claims ledger
 
-Spawn one `fast-worker` subagent, pointed at the worktree. It writes two files and returns only a count
-summary.
+Spawn one `fast-worker` subagent, pointed at the worktree — and at the primary checkout for untracked
+files such as `CLAUDE.local.md`, which a fresh worktree doesn't have. It writes two files and returns
+only a count summary.
 
 **`inventory.md`** — every file in scope, each with its path, tracked/untracked, last-commit date
 (`git log -1 --format=%cs -- <path>`), and full contents:
@@ -81,7 +85,9 @@ summary.
 - every `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, and `CONTEXT.md` anywhere in the repo (nested
   ones included), and `docs/adr/` (or wherever the docs say ADRs live);
 - every file those files or memories link to or `@`-include, **one hop only** — a linked file's own
-  links are listed by path but not followed;
+  links are listed by path but not followed. URLs are listed, never fetched. A linked file outside both
+  the repo and the memory directory is marked `READ-ONLY (outside repo)`: it can't be backed up or
+  committed, so findings about it are report-only;
 - **read-only references**: `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, if present, marked
   `READ-ONLY (user-global)`.
 
@@ -89,8 +95,8 @@ summary.
 
 | Claim kind | How it's checked |
 | --- | --- |
-| A path, file, or directory | Exists in the worktree? |
-| A function, flag, script, command, env var, config key | `grep` hit in the worktree? Script in `package.json`/`Makefile`? |
+| A path, file, or directory | Exists in the worktree? If it's untracked or gitignored (`.env`, build output, `CLAUDE.local.md`), check the primary checkout instead — a fresh worktree never has it. |
+| A function, flag, script, command, env var, config key | A definition, registration, or config entry for it in the worktree — `grep` hits inside the inventory files themselves, or any other doc that only mentions it, don't count. Script in `package.json`/`Makefile`? Record where the hit was. |
 | A GitHub issue or PR (`#123`, URL) | `gh issue view` / `gh pr view` → state, closed/merged date, closing PR |
 | A JIRA key (`ABC-123`) | Atlassian MCP `getJiraIssue` → status, resolution date. No MCP → `UNCHECKED` |
 | A date-relative or conditional reminder ("after X ships", "revisit in Q3") | The trigger's current state, from the rows above |
@@ -104,7 +110,9 @@ Completion: both files exist; you hold a digest like "23 memories, 9 docs, 4 ADR
 
 ### 3. Two blind audits, in parallel
 
-Write **one audit brief** to `brief.md`: the inventory, the ledger, and the asks below. Then launch the
+Write **one audit brief** to `brief.md`: the inventory, the ledger, and the asks below — the shared
+body only. Each auditor's own opening lines (`terse`, "may read the repo", Gemini's no-tools line) go
+in its prompt, never in `brief.md`. Then launch the
 house audit and the independent audit **in a single message**, blind to each other — neither sees the
 other's output, and neither is told what you expect.
 
@@ -124,7 +132,8 @@ defensible action, no judgment needed) or a **judgment call**. Kinds:
 - **stale-issue** — a GitHub issue or JIRA ticket a memory or doc references that looks finished or
   obsolete; cite why.
 - **repo-bug** — a defect outside memory and docs that the audit surfaced (a wrong doc line in a README,
-  a test leaking env vars). Mark it **small** (a contained doc line or config one-liner) or **large**.
+  a test leaking env vars). Mark it **small** (a few contained lines — doc, config, or code — with one obvious fix and no design
+  decision) or **large**.
 - **adr** — an ADR contradicted by current practice or a newer decision.
 
 **House audit** — a `general-purpose` subagent, pointed at the worktree, given `brief.md`. It may read
@@ -135,16 +144,19 @@ the repo to verify beyond the ledger. Writes `house-findings.md`.
 - **Gemini Neon** — headless and read-only, with the brief inline:
 
   ```
-  agy -p "$(cat <run-dir>/brief.md)" --model gemini-4-neon-high --mode plan --output-format json
+  agy -p "$(printf 'Everything you need is in this prompt; do not run commands or read files.\n\n'; cat <run-dir>/brief.md)" \
+    --model gemini-4-neon-high --mode plan --output-format json \
+    > <run-dir>/auditor-raw.json && jq -r .response <run-dir>/auditor-raw.json > <run-dir>/auditor-findings.md
   ```
 
-  The brief must be self-contained — open it with "Everything you need is in this prompt; do not run
-  commands or read files." In `--mode plan` its shell is denied, and pointing it at a file instead of
-  inlining makes it stop without answering; that's why the ledger exists — it hands Gemini the facts it
+  The prompt must be self-contained, so it opens with the no-tools line above — Gemini only; the house
+  audit and Codex do read the repo. In `--mode plan` its shell is denied, and pointing it at a file
+  instead of inlining makes it stop without answering; that's why the ledger exists — it hands Gemini the facts it
   can't check itself. If the brief is too large to inline, keep every memory, every root-level doc, and
-  the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed. Read
-  the `response` field. Never pass `--dangerously-skip-permissions`. If it errors, one reasonable
-  retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one line.
+  the full ledger; trim linked files to the sections the ledger cites, and say what was trimmed.
+  Gemini can't write files, so the redirect is what produces `auditor-findings.md` — don't read the
+  response into your own context. Never pass `--dangerously-skip-permissions`. If it errors, one
+  reasonable retry; if that fails too, fall through to Codex (then `deep-reasoner`) and say why in one line.
 - **Codex** — `codex:codex-rescue`, pointed at the worktree, given the brief path. Tell it to mimic
   terse style and keep identifiers and errors exact. If Codex is unreachable or out of credits after one
   retry, fall through to `deep-reasoner`. Slow or disagreeable is not a reason to fall through.
@@ -186,9 +198,10 @@ ask one question: approve all / approve all except some (I'll list numbers) / re
 two recurring kinds:
 
 - **"Which of these open items are DONE?"** — multi-select, with items the evidence shows finished
-  pre-selected. Selected → the memory is deleted. Unselected → it's slimmed to only what's still open.
+  pre-selected. Selected → that item is removed from its memory; the file is deleted only if nothing
+  else is left in it. Unselected → the item stays, slimmed to only what's still open.
 - **Missed reminders** — for each: **drop**, **turn into a ticket** (the reminder references a JIRA
-  key → JIRA; otherwise a GitHub issue), or **keep**. Recommend "turn into a ticket" when the work is
+  key and the Atlassian MCP is available → JIRA; otherwise a GitHub issue), or **keep**. Recommend "turn into a ticket" when the work is
   still wanted: memory can't fire a reminder, so a deferred item kept there gets missed again.
 - **Stale ADRs** — never "edit the ADR". The choices are **supersede** (a new ADR, via step 7),
   **leave as-is**, or **fix the newer doc instead** (the ADR is right and the practice drifted).
@@ -199,11 +212,12 @@ edit the global — that file applies to every repo I work in.
 **Round C — outside the memories.** One multi-select, asked **separately** from the memory edits. Each
 option names its vehicle:
 
-- **Fix (commit in the PR)** — only for `repo-bug` items marked small: a doc line, a config one-liner.
+- **Fix (commit in the PR)** — only for `repo-bug` items marked small (step 3's definition).
 - **Open a GitHub issue** — for anything larger. This skill finds bugs; it doesn't do real code work.
 - **Close GitHub issue #N** — with a comment citing the evidence (the merging PR or commit).
-- **JIRA tickets are report-only.** List stale ones in the final report; never transition them — the
-  team's workflow owns JIRA status, and a transition notifies people.
+- **Existing JIRA tickets are report-only.** List stale ones in the final report; never transition them
+  — the team's workflow owns JIRA status, and a transition notifies people. The only JIRA write is a
+  *new* ticket for a missed reminder I chose to turn into one in Round B, created after step 8.
 
 Nothing outside the memories happens unless I select it here.
 
@@ -211,14 +225,15 @@ Nothing outside the memories happens unless I select it here.
 
 Before touching any file git can't restore — memory files, `MEMORY.md`, `CLAUDE.local.md`, and a
 user-global file only if I said to edit it — copy each to
-`~/.claude/projects/<slug>/spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
+`<memory-dir>/../spring-cleaning-backups/<YYYYMMDD-HHMM>/`, preserving relative paths. That
 directory is a **sibling** of `memory/`, never inside it, so the memory loader never sees it. Write a
 `MANIFEST.md` there: per file, the original path, what's changing and why, and a one-line restore
 command (`cp <backup> <original>`). Keep the newest 5 run directories and delete older ones. Do this
 yourself with `cp` — it's deterministic and must not be skipped.
 
 Then spawn a `micro-worker` with the approved memory edits (delete / rewrite / merge / slim, each
-fully specified — no judgment left to it). It also keeps `MEMORY.md` in sync: one pointer line per
+fully specified — no judgment left to it). Leave out any reminder I chose to **turn into a ticket**:
+its memory stays untouched until step 8 has actually created the ticket. It also keeps `MEMORY.md` in sync: one pointer line per
 remaining memory, none for deleted ones. Verify yourself: `ls` the memory directory and `grep` the
 index for every deleted file name — none may remain.
 
@@ -227,7 +242,8 @@ index for every deleted file name — none may remain.
 All approved doc fixes (Round A and B) and Round C "Fix" items go on the single
 `spring-cleaning/<date>` branch in the worktree, **one commit per change** — never batch two fixes
 into one commit, so any one can be dropped or reverted cleanly. Delegate the edits: `micro-worker`
-for doc-line edits, `fast-worker` for small code fixes. Each subagent commits its own change.
+for doc-line edits, `fast-worker` for small code or config fixes. Each subagent commits its own change;
+run them one at a time — parallel commits in one worktree collide.
 
 - **Commit messages** follow the repo's convention (check its CLAUDE.md/AGENTS.md, then
   `git log --oneline -20`); otherwise `docs: <plain description>` / `fix: <plain description>`. Don't
@@ -235,25 +251,28 @@ for doc-line edits, `fast-worker` for small code fixes. Each subagent commits it
 - **Superseding an ADR** — a `general-purpose` subagent writes the new ADR. Its prompt tells it to
   call the Skill tool with `"domain-modeling"` for the ADR format and numbering, and to add a
   "Superseded by" line to the old ADR — the only edit an old ADR ever gets. One commit for both.
-- **Gate.** If any commit touched code, config, or tests, find the repo's verification gate (its
+- **Gate.** If anything was committed — doc-only changes included, since some repos validate their docs —
+  find the repo's verification gate (its
   CLAUDE.md/AGENTS.md, then `package.json` scripts or CI config) and **run it yourself** in the worktree
   — never trust a subagent's reported pass. If it fails, check whether it also fails on
   `origin/<default>`; a failure the branch introduced means dropping that commit
   (`git rebase --onto <sha>^ <sha>`), re-recording the SHAs of every later commit, turning the dropped fix into an "Open a GitHub issue" item, and telling me.
 - Record each commit's **full** SHA (`git rev-parse HEAD`) for the PR description.
 
-If nothing was committed, skip to step 9's report, and remove the worktree and branch.
+If nothing was committed, remove the worktree and branch. Then, if Round C or Round B approved any
+issue to close or ticket to create, still go to step 8 — skip only its push and `gh pr create`. If
+nothing was approved outside the memories either, skip to step 9's report.
 
 ### 8. Confirm, then ship — hard stop
 
 **Show me everything team-visible at once**, and wait for my go-ahead:
 
-- the commit list (`git log origin/<default>..HEAD --oneline`);
-- the drafted PR title and description (below);
+- the commit list (`git log origin/<default>..HEAD --oneline`) and the drafted PR title and
+  description (below) — or "no repo changes, no PR" if step 7 committed nothing;
 - each issue to close, with its drafted closing comment;
 - each ticket or issue to create, with its drafted title and body.
 
-Once confirmed:
+Once confirmed (the first two only when there are commits):
 
 ```
 git push -u origin spring-cleaning/<date>
@@ -263,6 +282,10 @@ gh issue create --title "<title>" --body-file <path>
 ```
 
 New JIRA tickets go through the Atlassian MCP's `createJiraIssue`, in the project the reminder named.
+
+Only after a ticket or issue for a missed reminder exists, delete that reminder from memory (copy it to
+step 6's backup directory and `MANIFEST.md` first; keep `MEMORY.md` in sync) — the tracker holds it now. If I decline step 8, or creating it
+fails, the reminder stays in memory and step 9 says so.
 
 **PR title** follows the repo's convention for PR titles; otherwise `chore: 🧹 spring cleaning`.
 **PR description** — built to be skimmed:

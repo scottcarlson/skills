@@ -14,6 +14,7 @@ before they're edited; doc and small code fixes ship as one PR, one commit per c
 
 - `spring-cleaning` — new; Gemini Neon audits independently when `agy` is connected, else Codex, else an Opus subagent
 - `setup-scott-carlson-skills` — prerequisite table lists `spring-cleaning`'s use of `gh`, Codex, and Gemini
+- `setup-scott-carlson-skills` — checks for `domain-modeling` again, which `spring-cleaning` calls directly
 
 ## 2026-08-25
 

@@ -5,7 +5,7 @@
 Memories and agentic docs are instructions that load into every session, and nothing checks them.
 They're written in the moment, by whichever session was running, and they rot silently: a memory
 names a function that was renamed in July; CLAUDE.md says one thing and a memory says the opposite;
-a reminder to "spike this after PSD-146 ships" sits in memory long after PSD-146 shipped, because
+a reminder to "spike this after ABC-123 ships" sits in memory long after ABC-123 shipped, because
 memory can't fire anything. Each stale line costs tokens on every request and, worse, gets *obeyed*.
 
 Nobody audits these by hand because the failure is invisible — a wrong instruction looks exactly like
@@ -56,3 +56,10 @@ what `ls` said.
   different job.
 - **On a weaker model or low effort.** Step 0 stops you for a reason: a shallow reconciliation deletes
   things that mattered, and memory deletions don't come back without the backup.
+
+## Neighbours
+
+Off the pipeline — maintenance between features, not a step in one. Run it on the default branch
+when no feature work is in flight. It shares `pr-review`'s write shape (worktree, one commit per
+change, hard stop before anything team-visible), and hands ADR supersession to `domain-modeling`
+rather than restating its format.
