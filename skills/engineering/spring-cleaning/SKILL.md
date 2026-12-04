@@ -186,7 +186,8 @@ ask one question: approve all / approve all except some (I'll list numbers) / re
 two recurring kinds:
 
 - **"Which of these open items are DONE?"** — multi-select, with items the evidence shows finished
-  pre-selected. Selected → the memory is deleted. Unselected → it's slimmed to only what's still open.
+  pre-selected. Selected → that item is removed from its memory; the file is deleted only if nothing
+  else is left in it. Unselected → the item stays, slimmed to only what's still open.
 - **Missed reminders** — for each: **drop**, **turn into a ticket** (the reminder references a JIRA
   key → JIRA; otherwise a GitHub issue), or **keep**. Recommend "turn into a ticket" when the work is
   still wanted: memory can't fire a reminder, so a deferred item kept there gets missed again.
