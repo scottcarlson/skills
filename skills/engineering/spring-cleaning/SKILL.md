@@ -219,7 +219,8 @@ command (`cp <backup> <original>`). Keep the newest 5 run directories and delete
 yourself with `cp` — it's deterministic and must not be skipped.
 
 Then spawn a `micro-worker` with the approved memory edits (delete / rewrite / merge / slim, each
-fully specified — no judgment left to it). It also keeps `MEMORY.md` in sync: one pointer line per
+fully specified — no judgment left to it). Leave out any reminder I chose to **turn into a ticket**:
+its memory stays untouched until step 8 has actually created the ticket. It also keeps `MEMORY.md` in sync: one pointer line per
 remaining memory, none for deleted ones. Verify yourself: `ls` the memory directory and `grep` the
 index for every deleted file name — none may remain.
 
@@ -266,6 +267,10 @@ gh issue create --title "<title>" --body-file <path>
 ```
 
 New JIRA tickets go through the Atlassian MCP's `createJiraIssue`, in the project the reminder named.
+
+Only after a ticket or issue for a missed reminder exists, delete that reminder from memory (copy it to
+step 6's backup directory and `MANIFEST.md` first; keep `MEMORY.md` in sync) — the tracker holds it now. If I decline step 8, or creating it
+fails, the reminder stays in memory and step 9 says so.
 
 **PR title** follows the repo's convention for PR titles; otherwise `chore: 🧹 spring cleaning`.
 **PR description** — built to be skimmed:
