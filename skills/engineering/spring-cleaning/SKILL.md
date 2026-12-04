@@ -83,7 +83,9 @@ only a count summary.
 - every `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, and `CONTEXT.md` anywhere in the repo (nested
   ones included), and `docs/adr/` (or wherever the docs say ADRs live);
 - every file those files or memories link to or `@`-include, **one hop only** — a linked file's own
-  links are listed by path but not followed;
+  links are listed by path but not followed. URLs are listed, never fetched. A linked file outside both
+  the repo and the memory directory is marked `READ-ONLY (outside repo)`: it can't be backed up or
+  committed, so findings about it are report-only;
 - **read-only references**: `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md`, if present, marked
   `READ-ONLY (user-global)`.
 
