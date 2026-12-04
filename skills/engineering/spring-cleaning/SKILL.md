@@ -63,8 +63,11 @@ git fetch origin <default>
 git worktree add -b spring-cleaning/<YYYY-MM-DD> <worktree-path> origin/<default>
 ```
 
-Prefer `<repo-root>/.claude/worktrees/spring-cleaning`; if `.claude/worktrees/` isn't ignored, add it to
-`.git/info/exclude` rather than editing a tracked `.gitignore`. If the branch or worktree already
+`<worktree-path>` is `<primary-parent>/ig.<repo-dir-name>-worktrees/spring-cleaning-<YYYY-MM-DD>`: one sibling
+folder per repo, **no leading dot**, outside the repo (so nothing goes in `.git/info/exclude`). Resolve
+`<repo-dir-name>` and `<primary-parent>` from the **primary** checkout, the first `worktree` line of
+`git worktree list --porcelain`, not `--show-toplevel`. Create the parent with `mkdir -p`; if it can't
+be created or written, fall back to `<primary-parent>/<repo-dir-name>-spring-cleaning-<YYYY-MM-DD>` and say so. If the branch or worktree already
 exists from an earlier run, show me and ask before reusing or removing it.
 
 If the primary checkout is on a branch other than the default, or has uncommitted changes to any
