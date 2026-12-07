@@ -1,0 +1,5 @@
+interface:
+  display_name: "Less Is More"
+  short_description: "Trim always-loaded agent context to what earns its per-turn cost"
+policy:
+  allow_implicit_invocation: false
