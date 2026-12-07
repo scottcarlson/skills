@@ -1,0 +1,5 @@
+interface:
+  display_name: "Anything Else"
+  short_description: "Close-out check: what's left, and do related issues need comments?"
+policy:
+  allow_implicit_invocation: false
