@@ -62,6 +62,26 @@ Each verdict is **clear-cut** or **fence**. Fence when cutting could remove a gu
 anything a `feedback` memory records with a **Why**, anything whose `git log -S` shows it was added
 after a mistake. Return counts per verdict and the projected every-turn tokens after.
 
+## 3b. Memory-approval guardrail
+
+Memories are the one every-turn source a session can grow on its own. Check yourself whether
+`CLAUDE.local.md` or `AGENTS.local.md` at the primary checkout says, in any wording, that standing
+memories are added only on my approval. If either does, leave it alone; it's a **keep**. If neither
+does, propose adding this line:
+
+> Add a standing memory for this repo only after I approve it: propose the memory and wait for a yes.
+
+Where it goes:
+- `CLAUDE.local.md` exists → append the line there.
+- Only `AGENTS.local.md` exists → append it there. Claude Code doesn't load `AGENTS.local.md` on its
+  own, so if no `CLAUDE.local.md` imports it, also propose a `CLAUDE.local.md` that holds just
+  `@AGENTS.local.md`.
+- Neither exists → create `CLAUDE.local.md` holding the line.
+
+Any local file you create must be git-ignored. Check with `git check-ignore`; if it isn't ignored, add
+it to `.git/info/exclude`, which is personal, rather than to `.gitignore`, which is a team-visible
+change. Back these files up like memories (step 5), because git can't restore them.
+
 ## 4. Ask me — hard stop
 
 Read `verdicts.md` yourself. Use the structured-question tool if there is one.
@@ -71,6 +91,7 @@ Read `verdicts.md` yourself. Use the structured-question tool if there is one.
 2. **Fence** — one question per item, recommendation first, with the line quoted.
 3. **Outside the repo** — the user-global file, MCP/plugin config, hook proposals — one multi-select.
    Each change to a user-global file is approved individually: it loads in every repo.
+4. **Memory-approval guardrail** — only if step 3b proposed one: the file and the line, recommend yes.
 
 ## 5. Apply
 

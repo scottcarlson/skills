@@ -33,6 +33,15 @@ case is a cut line, and the fence rule exists to catch exactly that: never-dos, 
 a **Why**, and lines added after a mistake all come to you as questions. Backups and a PR make every
 cut reversible. You are the second opinion.
 
+## Why it adds a memory-approval line
+
+Trimming fixes today's bloat. Auto-memory is how it comes back: sessions save memories on their own,
+and every pointer lands in the index that loads on every turn. One line in a local file, saying
+memories are added only on approval, closes that door for the cost of one line. It goes in a local
+file because it's a personal working preference, not a team convention. It goes in `CLAUDE.local.md`
+by default because Claude Code loads that file natively; an `AGENTS.local.md` only counts if something
+imports it.
+
 ## Why not reporails
 
 [reporails](https://github.com/reporails/cli) lints instruction files and has useful size and
