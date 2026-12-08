@@ -32,14 +32,19 @@ path, the memory directory, and the out-of-repo paths from `loadmap.md`, and say
 
 ## 2. Load map
 
-One `fast-worker` writes `loadmap.md` to the run directory and returns only the totals. Every source,
-its path, its tier, and a token estimate (characters ÷ 4):
+A worker can't see your system prompt, so first write what only you can see — the skill, agent, and
+MCP-server-instruction sections of it — to `session-context.md` in the run directory. MCP tool schemas
+can't be measured from there: take their total from `/context` if I gave it, else mark them unmeasured.
+
+Then one `fast-worker`, given that file, writes `loadmap.md` to the run directory and returns only the
+totals. Every source, its path, its tier, and a token estimate (characters ÷ 4):
 
 - **Every turn** — every `CLAUDE.md`/`CLAUDE.local.md` from the repo root up to `/`, including
   `.claude/CLAUDE.md` variants; `~/.claude/CLAUDE.md`; `AGENTS.md` and `~/.codex/AGENTS.md`; every
   `@`-import of those (imports load eagerly, links don't); `MEMORY.md`; `.claude/rules/*.md` without a
   `paths:` field; descriptions of model-invocable skills and agents (user, project, and plugin); MCP
-  server instructions and tool lists (from `.mcp.json`, `~/.claude.json`, and your own system prompt).
+  server instructions (from `session-context.md`; `.mcp.json` and `~/.claude.json` only say which
+  servers are configured) and tool schemas (from `/context`, or unmeasured).
 - **Path-scoped** — nested `CLAUDE.md`/`AGENTS.md`, `.claude/rules/*.md` with `paths:`.
 - **On demand** — linked docs, ADRs, memory bodies, skill bodies. Listed, not audited.
 
