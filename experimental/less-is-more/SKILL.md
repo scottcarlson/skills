@@ -130,8 +130,10 @@ to `<memory-dir>/../less-is-more-backups/<YYYYMMDD-HHMM>/` (`mkdir -p` it), pres
 restore brings back. `MANIFEST.md` records original path, change, and restore command — `rm <path>` for
 a file this run created. Keep the newest 5 backup runs.
 
-If I approved step 3b's guardrail, write it yourself at the primary checkout — the line, any
-`@AGENTS.local.md` import, and the `info/exclude` entry. Then delegate the other approved edits, fully
+If I approved step 3b's guardrail, write it yourself — the line, any `@AGENTS.local.md` import, and
+the `info/exclude` entry — at the primary checkout for untracked files. If I approved appending to a
+**tracked** local file, that edit is a repo change: make it in the worktree and commit it below. Then
+delegate the other approved edits, fully
 specified, one at a time: `micro-worker` for line edits, `fast-worker` for moves that create files.
 A **move** that takes content out of memory into a repo doc
 leaves the memory in place until the PR merges — list it as pending. Keep `MEMORY.md` in sync.
@@ -150,8 +152,8 @@ failure the branch introduced (`git rebase --onto <sha>^ <sha>`), rerun, and tel
 
 Show me the commit list and the drafted PR (title per repo convention, else `chore: ✂️ less is
 more`; description: every-turn tokens before → after for the repo's own files, one line per commit,
-repo report-only items). The PR is team-visible: memories, local and user-global edits, and personal
-config never appear in it — they go in step 7's report. Push and `gh pr create` only after I confirm.
+repo report-only items). The PR is team-visible: memories, untracked local and user-global edits, and
+personal config never appear in it — they go in step 7's report. Push and `gh pr create` only after I confirm.
 If I decline, leave the worktree and branch in place and give me their paths.
 
 If nothing was committed — I approved nothing in the repo, or the gate dropped every commit — skip
