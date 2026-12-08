@@ -100,8 +100,9 @@ Where it goes:
 - Neither exists → create `CLAUDE.local.md` holding the line.
 
 Any local file you create must be git-ignored. Check with `git check-ignore`; if it isn't ignored, add
-it to `.git/info/exclude`, which is personal, rather than to `.gitignore`, which is a team-visible
-change. Back these files up like memories (step 5), because git can't restore them.
+it to the exclude file at `git -C <primary> rev-parse --git-path info/exclude`, which is personal,
+rather than to `.gitignore`, which is a team-visible change. If the local file you'd append to is
+**tracked**, the line would land in team history — say so and ask before touching it. Back these files up like memories (step 5), because git can't restore them.
 
 ## 4. Ask me — hard stop
 
