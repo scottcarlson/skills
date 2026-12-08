@@ -117,7 +117,9 @@ to `<memory-dir>/../less-is-more-backups/<YYYYMMDD-HHMM>/` (`mkdir -p` it), pres
 restore brings back. `MANIFEST.md` records original path, change, and restore command — `rm <path>` for
 a file this run created. Keep the newest 5 backup runs.
 
-Then delegate the approved edits, fully specified, one at a time: `micro-worker` for line edits,
+If I approved step 3b's guardrail, write it yourself at the primary checkout — the line, any
+`@AGENTS.local.md` import, and the `info/exclude` entry. Then delegate the other approved edits, fully
+specified, one at a time: `micro-worker` for line edits,
 `fast-worker` for moves that create files. A **move** that takes content out of memory into a repo doc
 leaves the memory in place until the PR merges — list it as pending. Keep `MEMORY.md` in sync.
 
