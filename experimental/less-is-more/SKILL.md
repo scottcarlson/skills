@@ -63,9 +63,10 @@ path-scoped line or section gets exactly one verdict, one reason from this list,
 | **keep** | Commands, paths, hard never-dos, facts the model can't infer, a correction tied to a real incident |
 | **config** | An MCP server, plugin, skill, or agent this repo doesn't use — report-only unless I approve |
 
-Each verdict is **clear-cut** or **fence**. Fence when cutting could remove a guardrail: a never-do,
-anything a `feedback` memory records with a **Why**, anything whose `git log -S` shows it was added
-after a mistake. Return counts per verdict and the projected every-turn tokens after.
+Each verdict is **clear-cut** or **fence**. Fence any non-**keep** verdict — cut, move, or compress —
+that touches a possible guardrail: a never-do, anything a `feedback` memory records with a **Why**,
+anything whose `git log -S` shows it was added after a mistake. Memories, local and user-global files
+have no history, so fence their guardrail-shaped lines by content alone. Return counts per verdict and the projected every-turn tokens after.
 
 ## 3b. Memory-approval guardrail
 
