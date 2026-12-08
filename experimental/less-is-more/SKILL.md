@@ -43,8 +43,9 @@ something imports it, and Codex doesn't load `CLAUDE.md` — and are labeled est
 
 - **Every turn** — every `CLAUDE.md`/`CLAUDE.local.md` from the repo root up to `/`, including
   `.claude/CLAUDE.md` variants; `~/.claude/CLAUDE.md`; `AGENTS.md` and `~/.codex/AGENTS.md`; every
-  `@`-import of those (imports load eagerly, links don't); `MEMORY.md`; `.claude/rules/*.md` without a
-  `paths:` field; descriptions of model-invocable skills and agents (user, project, and plugin); MCP
+  `@`-import of those (imports load eagerly, links don't); `MEMORY.md`; `.claude/rules/*.md` and
+  `~/.claude/rules/*.md` without a `paths:` field; the managed-policy `CLAUDE.md`, if any (counted,
+  never edited); `SessionStart` hooks in settings, listed as unmeasured (read their config, never run them); descriptions of model-invocable skills and agents (user, project, and plugin); MCP
   server instructions (from `session-context.md`; `.mcp.json` and `~/.claude.json` only say which
   servers are configured) and tool schemas (from `/context`, or unmeasured).
 - **Path-scoped** — nested `CLAUDE.md`/`AGENTS.md`, `.claude/rules/*.md` with `paths:`.
