@@ -25,7 +25,10 @@ the **memory directory** (from your system prompt, else `~/.claude/projects/<slu
 repo root path with every non-alphanumeric character replaced by `-`), and a **run directory**
 `$TMPDIR/less-is-more-<repo>-<YYYYMMDD-HHMM>/`. Work in a worktree off `origin/<default>` on branch
 `less-is-more/<YYYY-MM-DD>`, at `<primary-parent>/ig.<repo-dir-name>-worktrees/less-is-more-<YYYY-MM-DD>`.
-Untracked files (`CLAUDE.local.md`, memories) are edited in place and backed up (step 5).
+Untracked files (`CLAUDE.local.md`, memories) aren't in the worktree — tell them apart with
+`git ls-files --error-unmatch <path>` — so they are read and edited at their real paths in the primary
+checkout and backed up (step 5). Every worker prompt below gets the worktree path, the primary checkout
+path, the memory directory, and the out-of-repo paths from `loadmap.md`, and says which to edit where.
 
 ## 2. Load map
 
