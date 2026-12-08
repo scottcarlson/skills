@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+// look-closely capture helper. CommonJS on purpose: a globally installed Playwright resolves
+// through NODE_PATH for require(), not for import.
+//
+//   node capture.cjs shoot <url> --out <dir> --widths 1440,393 [--selector <css>] [--name <slug>]
+//        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click "<css>,<css>"] [--hover <css>]
+//   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
+//
+// shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
+//           every visible element under it); store/theme/status/warnings as JSON on stdout
+// compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
+//           (Figma left | render right, native resolution); hot bands as JSON on stdout
+
+const fs = require('fs');
+const net = require('net');
+const http = require('http');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const UA =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function args(argv) {
+  const out = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i].startsWith('--')) {
+      const key = argv[i].slice(2);
+      out[key] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
+    } else out._.push(argv[i]);
+  }
+  return out;
+}
+
+function reachable(host, port) {
+  return new Promise((resolve) => {
+    const s = net.connect({ host, port, timeout: 1500 }, () => (s.destroy(), resolve(true)));
+    s.on('error', () => resolve(false)).on('timeout', () => (s.destroy(), resolve(false)));
+  });
+}
+
+// A dev server on the host is reachable from a container only as host.docker.internal, and
+// `shopify theme dev` / `app dev` answer 400 unless Host is the address they bound to. Chromium
+// refuses to override Host, so a tiny proxy rewrites it.
+async function resolveOrigin(url) {
+  const u = new URL(url);
+  const local = ['127.0.0.1', 'localhost'].includes(u.hostname);
+  const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
+  if (!local || (await reachable(u.hostname, port))) return { url, close: () => {} };
+  if (!(await reachable('host.docker.internal', port)))
+    throw new Error(`nothing listening on ${u.host} or host.docker.internal:${port} — is the dev server running?`);
+  const server = http.createServer((req, res) => {
+    const up = http.request(
+      { host: 'host.docker.internal', port, path: req.url, method: req.method, headers: { ...req.headers, host: u.host } },
+      (r) => (res.writeHead(r.statusCode, r.headers), r.pipe(res)),
+    );
+    up.on('error', (e) => (res.writeHead(502), res.end(String(e))));
+    req.pipe(up);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}`;
+  return { url: proxied, close: () => server.close() };
+}
+
+// Runs in the page: visible elements under root, with the values a design spec states.
+function measure(rootSel) {
+  const root = (rootSel && [...document.querySelectorAll(rootSel)].find((e) => e.offsetParent || e.getClientRects().length)) || document.body;
+  const r0 = root.getBoundingClientRect();
+  const px = (v) => Math.round(parseFloat(v) * 10) / 10;
+  const out = [];
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (out.length >= 400) break;
+    const cs = getComputedStyle(el);
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
+    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none';
+    if (!ownText && !media && !boxed && el !== root) continue;
+    const m = {
+      el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
+      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
+    };
+    if (ownText) {
+      m.text = ownText.slice(0, 40);
+      m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
+      if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
+      if (cs.textTransform !== 'none') m.case = cs.textTransform;
+      m.color = cs.color;
+      m.align = cs.textAlign;
+    }
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = cs.backgroundColor;
+    if (parseFloat(cs.borderTopWidth) > 0) m.border = `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`;
+    if (parseFloat(cs.borderTopLeftRadius) > 0) m.radius = cs.borderRadius;
+    if (cs.boxShadow !== 'none') m.shadow = cs.boxShadow;
+    const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
+    if (pad.some(Boolean)) m.pad = pad.join(' ');
+    if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
+    out.push(m);
+  }
+  return out;
+}
+
+async function shoot(o) {
+  const [url] = o._;
+  if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
+  fs.mkdirSync(o.out, { recursive: true });
+  const widths = String(o.widths || '1440,393').split(',').map(Number);
+  const scale = Number(o.scale || 1);
+  const name = o.name || 'capture';
+  const origin = await resolveOrigin(url);
+  const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
+  const meta = { url, widths, scale, shots: [] };
+  try {
+    for (const width of widths) {
+      // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
+      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
+      // a gutter makes a 393 capture render at 383.)
+      const mobile = width < 768;
+      const ctx = await browser.newContext({
+        viewport: { width, height: Number(o.height || 900) },
+        deviceScaleFactor: scale,
+        hasTouch: mobile,
+        userAgent: UA,
+        reducedMotion: 'reduce',
+      });
+      const page = await ctx.newPage();
+      const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      const css =
+        '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
+        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
+      await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
+      // Scroll the page through so lazy images and content-visibility:auto sections paint.
+      await page.evaluate(async () => {
+        const step = innerHeight * 0.8;
+        for (let y = 0; y < document.body.scrollHeight; y += step) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
+        scrollTo(0, 0);
+        await document.fonts.ready;
+        await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
+      });
+      // States: real pointer events, in order (a synthetic element.click() under-reports effects).
+      for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
+      if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
+      if (o.click || o.hover) await page.waitForTimeout(800);
+      const shot = { width, status: res && res.status(), warnings: [] };
+      Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
+      if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      const file = path.join(o.out, `${name}-${width}.png`);
+      if (o.selector) {
+        const loc = page.locator(o.selector).filter({ visible: true }).first();
+        if (!(await loc.count())) shot.warnings.push(`no visible match for ${o.selector}`);
+        else {
+          await loc.scrollIntoViewIfNeeded();
+          await page.waitForTimeout(1500);
+          // Clip from the full page instead of an element screenshot: element screenshots scroll
+          // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
+          // land on top of the crop.
+          const clip = await loc.evaluate((t) => {
+            for (const el of document.querySelectorAll('body *')) {
+              const pos = getComputedStyle(el).position;
+              if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('visibility', 'hidden', 'important');
+            }
+            const r = t.getBoundingClientRect();
+            return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+          });
+          if (clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
+          else await page.screenshot({ path: file, fullPage: true, clip });
+        }
+      } else {
+        await page.waitForTimeout(1000);
+        await page.screenshot({ path: file, fullPage: true });
+      }
+      fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(await page.evaluate(measure, o.selector || null), null, 1));
+      if (fs.existsSync(file)) shot.png = file;
+      meta.shots.push(shot);
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    origin.close();
+  }
+  console.log(JSON.stringify(meta, null, 2));
+}
+
+async function compose(o) {
+  const [figma, render, prefix] = o._;
+  if (!prefix) throw new Error('compose needs <figma.png> <render.png> <out-prefix>');
+  const tile = Number(o.tile || 800);
+  fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
+  const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+  const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(`<body style="margin:0"><img id=a src="${uri(figma)}"><img id=b src="${uri(render)}"></body>`);
+    const result = await page.evaluate(async (T) => {
+      const [a, b] = [document.getElementById('a'), document.getElementById('b')];
+      await Promise.all([a, b].map((i) => i.decode()));
+      // Render is scaled to the Figma width; a height difference is itself a finding.
+      const W = a.naturalWidth;
+      const hb = Math.round(b.naturalHeight * (W / b.naturalWidth));
+      const H = Math.max(a.naturalHeight, hb);
+      const canvas = (w, h, draw) => {
+        const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff';
+        x.fillRect(0, 0, w, h);
+        draw(x);
+        return c;
+      };
+      const ca = canvas(W, H, (x) => x.drawImage(a, 0, 0));
+      const cb = canvas(W, H, (x) => x.drawImage(b, 0, 0, W, hb));
+      const A = ca.getContext('2d').getImageData(0, 0, W, H).data;
+      const B = cb.getContext('2d').getImageData(0, 0, W, H).data;
+      const cd = canvas(W, H, () => {});
+      const dx = cd.getContext('2d');
+      const D = dx.createImageData(W, H);
+      const rows = new Float64Array(H);
+      for (let i = 0; i < A.length; i += 4) {
+        const d = (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2])) / 3;
+        D.data[i] = D.data[i + 1] = D.data[i + 2] = Math.min(255, d * 3);
+        D.data[i + 3] = 255;
+        rows[(i / 4 / W) | 0] += d > 24 ? 1 : 0;
+      }
+      dx.putImageData(D, 0, 0);
+      // Hot bands: runs of rows where >2% of pixels disagree, merged across small gaps.
+      const bands = [];
+      for (let y = 0; y < H; y++) {
+        if (rows[y] / W <= 0.02) continue;
+        const last = bands[bands.length - 1];
+        if (last && y - last[1] <= 8) last[1] = y;
+        else bands.push([y, y]);
+      }
+      // Tiles: the same region of both images side by side at native resolution, so a reader
+      // never has to judge detail from a downscaled overview.
+      const tiles = [];
+      for (let y = 0; y < H; y += T)
+        for (let x = 0; x < W; x += T) {
+          const w = Math.min(T, W - x), h = Math.min(T, H - y);
+          const c = canvas(w * 2 + 12, h, (t) => {
+            t.drawImage(ca, x, y, w, h, 0, 0, w, h);
+            t.fillStyle = '#f0f';
+            t.fillRect(w, 0, 12, h);
+            t.drawImage(cb, x, y, w, h, w + 12, 0, w, h);
+          });
+          tiles.push({ x, y, w, h, png: c.toDataURL('image/png') });
+        }
+      return {
+        diff: cd.toDataURL('image/png'),
+        tiles,
+        figma: [W, a.naturalHeight],
+        render: [b.naturalWidth, b.naturalHeight],
+        widthRatio: +(b.naturalWidth / W).toFixed(3),
+        heightDelta: hb - a.naturalHeight,
+        bands: bands
+          .filter(([s, e]) => e - s >= 2)
+          .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) })),
+      };
+    }, tile);
+    const write = (file, data) => (fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64')), file);
+    const out = { diff: write(`${prefix}-diff.png`, result.diff) };
+    out.tiles = result.tiles.map((t, i) => ({ file: write(`${prefix}-tile-${String(i + 1).padStart(2, '0')}.png`, t.png), x: t.x, y: t.y, w: t.w, h: t.h }));
+    for (const k of ['figma', 'render', 'widthRatio', 'heightDelta', 'bands']) out[k] = result[k];
+    if (Math.abs(out.widthRatio - 1) > 0.02) out.warning = 'render width ≠ Figma width: wrong crop, wrong scale, Figma export padding, or a real width bug. Resolve before reading bands';
+    console.log(JSON.stringify(out, null, 2));
+  } finally {
+    await browser.close();
+  }
+}
+
+const o = args(process.argv.slice(2));
+const cmd = o._.shift();
+({ shoot, compose })[cmd]?.(o).catch((e) => (console.error(e.message), process.exit(1))) ??
+  (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));

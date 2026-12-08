@@ -4,6 +4,18 @@ Hand-written. There are no version numbers: skills are distributed by the `skill
 compares git tree hashes rather than versions, so a version number here would be read by nothing.
 Entries are dated and describe what changed for someone who has these skills installed.
 
+## 2026-12-08
+
+Added `look-closely`: visual QA of a running Shopify dev render against hi-fi Figma frames. Works for
+`shopify theme dev` and for theme app extension blocks under `shopify app dev`. Each round captures
+every section at the Figma frame widths, then diffs three ways: a pixel overlay with hot bands, a fresh
+image reader on a fixed checklist, and computed styles checked against Figma spec values. It fixes, then
+recaptures, for up to 5 compare rounds. A bundled `scripts/capture.cjs` handles the capture traps that
+past runs kept relearning.
+
+- `look-closely` — new; model-invocable, so overnight runs and other skills can call it
+- `setup-scott-carlson-skills` — prerequisite table lists Playwright and `look-closely`'s use of the Figma MCP
+
 ## 2026-12-03
 
 Added `spring-cleaning`: an audit of everything agents are told about a repo — Claude auto-memories

@@ -109,7 +109,8 @@ mid-session, after you've spent the context.
 | --- | --- | --- |
 | [`mattpocock/skills`](https://github.com/mattpocock/skills) | everything | `grill-for-refinement` breaks; pipeline dead-ends at planning and implementation |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for `spring-cleaning` | those two can't run; `spring-cleaning` leaves JIRA refs unchecked |
-| Figma MCP | `jira-intake`, `pr-description` | design context skipped; both still work |
+| Figma MCP | `jira-intake`, `pr-description`, `look-closely` | design context skipped; the first two still work, `look-closely` needs Figma PNGs you export by hand |
+| Playwright (Node, `require`-able) | `look-closely` | can't capture; it can compare screenshots you supply |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `spring-cleaning` | those can't run |
 | Codex | `pr-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | setup offers to rewrite it to Opus |
@@ -129,6 +130,7 @@ when *not* to use it. Read the `WHY.md` first if you're deciding whether you wan
 | 📏 **`pre-implement`** | Names the model and effort for one slice, from that slice alone. If it can't be sized from its own text, that's the finding. | [why](./skills/engineering/pre-implement/WHY.md) |
 | 🔍 **`grill-for-refinement`** | Sharpens one ticket to refinement-ready. Drafts a comment; posts on your confirmation. | [why](./skills/engineering/grill-for-refinement/WHY.md) |
 | 📝 **`pr-description`** | Writes or rewrites a scannable description for an existing PR. | [why](./skills/engineering/pr-description/WHY.md) |
+| 🔬 **`look-closely`** | Visual QA against hi-fi Figma: captures the running `shopify theme dev` / `app dev` render, diffs it three ways (pixels, eyes, numbers), fixes, recaptures. Up to 5 rounds. | [why](./skills/engineering/look-closely/WHY.md) |
 | 👀 **`pr-review`** | Reviews a PR, folds in Copilot's findings, has Codex peer-review them, then opens a follow-up PR with fixes. | [why](./skills/engineering/pr-review/WHY.md) |
 | 🧹 **`spring-cleaning`** | Audits memories and agentic docs for stale, conflicting, and misplaced content, plus the open items and reminders they track. Two blind audits, an adjudicator, your decisions, then one PR. | [why](./skills/engineering/spring-cleaning/WHY.md) |
 | ✂️ **`terse`** | Low-token mode. Looks like a style preference; it's the load-bearing context primitive for the rest. | [why](./skills/productivity/terse/WHY.md) |

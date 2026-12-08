@@ -1,0 +1,257 @@
+---
+name: look-closely
+description: "Visual QA loop against a hi-fi Figma design: capture the running Shopify dev server (`shopify theme dev`, or `shopify app dev` theme app extension blocks), diff each section against its Figma frames, fix, recapture — up to 5 rounds. Use when matching UI to Figma or checking a UI change against the design."
+argument-hint: "<figma-url> [page path or URL] [section selector]"
+---
+
+# Look Closely
+
+*Why this skill exists, the failure it prevents, and when not to use it: [WHY.md](./WHY.md).*
+
+Make a rendered Shopify page match its Figma frames. Each round runs capture → compare → fix,
+for at most **5 compare rounds**. A comparison that stops at its first impression misses
+obvious deltas, so every round goes through three independent channels:
+
+1. **Pixels.** A difference overlay plus *hot bands*: the y-ranges where the images disagree.
+2. **Eyes.** A fresh image reader works through a fixed checklist.
+3. **Numbers.** Computed styles are checked against the Figma spec values.
+
+A delta any one channel finds is real until it is triaged.
+
+**Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
+Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
+`npm i --prefix <ws>/.tools playwright` and run with `NODE_PATH=<ws>/.tools/node_modules`;
+never add it to the repo.
+
+## 0. Set up once
+
+**Inputs.** You need a Figma URL with one frame per breakpoint, plus the page path. If the
+user gives only one frame, compare that width alone and report the other breakpoints as
+unverified. Map each Figma section to a CSS selector on the page, e.g.
+`#shopify-section-<id>` or the block's wrapper. Capture section by section. A full-page
+image read misses things.
+
+**Workspace (`<ws>`).** If the task has a ticket dir, use `look-closely/` inside it.
+Otherwise use `<repo>/.ig.look-closely/<slug>/`. Confirm it's gitignored with
+`git check-ignore`. Never use `/tmp`, because the user may be on a host that can't open it.
+
+```
+<ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/round-N/{captures, diffs, tiles, DELTAS.md}
+```
+
+**Figma onto disk, once.** Parse fileKey and node ids from the URL, and call the Figma MCP as
+its own server instructions direct. Each frame's width, from `get_metadata`, is that
+breakpoint's capture width.
+
+- **PNGs.** Export at 1x through REST:
+  `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
+  `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
+  the environment or the repo's `.env`. Read only that variable and never print it.
+- **403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
+  to the node's native long edge. Or fetch the asset URLs from `get_design_context` with
+  `curl`. If you end up with only an inline image, the reader uses it directly. Diff and
+  tiles are then skipped for that frame; say so in the report.
+- **SPEC.md.** Delegate this to a subagent, because design context is bulk. It uses the
+  Figma MCP the same way, plus `get_variable_defs`. It writes one
+  row per visible element:
+  - a text sample;
+  - font family, weight, size, line-height, letter-spacing and case;
+  - text and background colour as hex;
+  - padding, gap and margins;
+  - width and height;
+  - radius, border and shadow;
+  - icon size.
+
+  Take copy from design context, not layer names, which go stale. Record the file's
+  `lastModified`; hi-fi frames get moved and edited.
+
+**The server.** Find it; don't assume it. See [Servers](#servers).
+
+## The loop — round N (N ≤ 5)
+
+**1. Capture** every section at every breakpoint:
+
+```
+node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame widths> \
+  --selector '<section css>' --name <section> [--hide '<pop-up css>'] [--click/--hover '<css>']
+```
+
+- **Check `shop`, `theme` and `warnings` on stdout before anything else.** The wrong store
+  or theme, an HTTP error, or a 0px element makes the round invalid. Fix the cause and
+  recapture.
+- Hide pop-ups that aren't part of the design: consent, email capture, chat.
+- Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
+  or an error state. These are real pointer events.
+
+**2. Compose** each pair:
+
+```
+node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>-<w>.png <ws>/round-N/<s>-<w>
+```
+
+- This writes `-diff.png`, where black means identical, and side-by-side `-tile-NN.png`
+  files at native resolution.
+- Stdout lists the hot bands, `heightDelta` and `widthRatio`.
+- Resolve a `widthRatio` warning first. The cause is a wrong selector, Figma export padding
+  (shadow or bleed), or a real width bug.
+
+**3. Read and measure in parallel**, as two fresh subagents.
+
+- **Eyes.** Use the image-reading tier: `exhaustive-reasoner` where defined, otherwise the
+  strongest available model. It reads images only and never edits. Use a *new* agent every
+  round, so it isn't anchored on last round's verdicts. Brief it with
+  [the reader brief](#reader-brief).
+- **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
+  `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
+  value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
+  hex colour, radius, or case.
+- Subagents return text. You write `round-N/DELTAS.md` with the union of both.
+
+**4. Triage** every delta as **real**, **artifact** (see the
+[checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
+
+- Every hot band must map to a delta or to a named artifact. If a band is unexplained,
+  send one targeted re-read of that tile before you move on.
+- Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
+  One example: an overlay with `pointer-events: none` paints a colour that computed styles
+  don't show.
+- An eyes-only claim of "no difference here" is the least reliable output. The other
+  channels override it.
+- When a capture contradicts what the user sees in a real browser, suspect the capture first.
+
+**Severity:**
+- **Major** means visible at arm's length: a missing or extra element, wrong colour or font
+  family, broken layout, the wrong breakpoint mode (e.g. desktop nav where Figma shows a
+  hamburger), or ≥8px off.
+- **Minor** means 2–7px of spacing or size, weight, line-height, tracking, radius, icon
+  size, or alignment.
+- **Trivial** means ≤1px or a font-rasterisation difference. Don't itemise these.
+
+**5. Fix** every real major and minor delta in one batch.
+
+- Make the smallest change, written the way the repo writes it (follow its AGENTS.md).
+- You may hand mechanical CSS edits to an implementation-tier agent.
+- Before recapturing, prove the change is being served: the dev server's log shows the sync
+  with no upload error, and the served HTML or CSS contains the new rule. A capture that
+  races the sync shows the old version.
+- A "fixed" status is only ever recorded from the next round's capture, never from the edit.
+
+**Stop when** any of these is true:
+- a round finds no major or minor deltas at any breakpoint;
+- round 5's compare is done. Never fix after the last compare, because that fix would go
+  unverified;
+- a round fixed nothing and found nothing new.
+
+**Stuck:** a delta that survives two fix attempts stays in the report with what was tried,
+and you stop working on it. Ask the user if it blocks the others. Never loop past the cap.
+"Close" means every remaining delta is listed with a reason. It does not mean pixel parity.
+
+## Reader brief
+
+> Compare Figma (reference) with the render for section `<s>` at `<w>px`. Read every file
+> you're given: the two full images, the `-diff.png` (bright pixels mean the images differ)
+> and every tile (Figma on the left of the magenta bar, render on the right, native
+> resolution). Name each file you read.
+>
+> **Pass 1, at a glance:** what's obviously different? Missing or extra elements, order,
+> layout, colour blocks, sizes, line wrapping. Big things first.
+>
+> **Pass 2, region by region, top to bottom:** for each element check:
+> - presence and order;
+> - text, line count and wrapping;
+> - font family, weight, size, line-height, tracking and case;
+> - text, background and border colours;
+> - padding, margins and gaps;
+> - width, height, aspect and image crop;
+> - alignment, including when sibling copy is uneven;
+> - radius and shadow;
+> - icon size, colour and stroke;
+> - state (hover, open, active, error).
+>
+> List each region you checked, with "no delta" when it's clean.
+>
+> **Hot bands** (image px; divide by scale for CSS px): `<bands>`. Explain every band.
+>
+> Output a table with columns: region | element | Figma | render | severity
+> (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
+> don't propose code.
+>
+> **Only after your own table:** last round's open deltas were `<list>`. Mark each one
+> fixed, still open, or worse.
+
+## Servers
+
+**Theme repo: `shopify theme dev`.** The default is `http://127.0.0.1:9292`.
+
+- The script reaches a host server from a container through `host.docker.internal`, and
+  rewrites `Host` itself.
+- The server serves the checkout at its `--path`. A host server on the main checkout never
+  shows a worktree's edits.
+- To serve your own:
+  `shopify theme dev --store <store> [--store-password <pw>] --error-overlay=silent --path <dir> --port <free>`.
+  Run it in the background. Wait for the preview line, then about 20s more for uploads.
+- Sessions share one development theme per CLI config, so a second server clobbers the
+  first one's uploads. When other sessions may be running, serve a dedicated unpublished
+  theme with `--theme <id>`. Ask before creating one.
+- Without `--store`, the CLI silently serves the last store it used. Store aliases and
+  passwords live in the repo's docs.
+- One file whose change never appears while its siblings sync is an upload *rejection*.
+  Read the log; don't re-edit. Proof that an upload landed comes from the storefront
+  `?preview_theme_id=<id>`, not from the local server.
+
+**App repo: `shopify app dev`, theme app extension blocks.**
+
+- `app dev` prints a theme app extension preview URL (default port 9293;
+  `--theme-app-extension-port` changes it). It proxies the dev store's storefront with your
+  local blocks and assets. Capture that URL like a theme dev URL.
+- The host theme is set by `--theme`; otherwise it is the dev store's live theme.
+- Dev stores are password-protected, so the preview needs the store password.
+- **An app block renders only where it has been added to a template on that host theme.**
+  If it isn't on the page, ask the user to add it in the theme editor or to name a page
+  that has it. Don't chase a missing block.
+- Blocks that read shop metafields or settings render their fallback or error state when
+  the dev store lacks that data. That's environment, not a design delta.
+- A git worktree nested inside the app repo breaks `app dev` with a duplicate web config.
+  Use a sibling directory.
+- Checkout, customer-account and admin UI extensions render inside authenticated Shopify
+  pages that the script can't reach. Ask the user for screenshots at the frame width. Then
+  run the same compose → read → fix loop; the user recaptures each round.
+
+**Unattended (called by another skill, nobody to ask):** never block, and never create
+themes; use the server or theme the caller gives you. If no server can be started, record each section as **visually unverified** and
+return.
+
+## Artifacts: check before fixing
+
+| Looks like | Usually is | Tell |
+| --- | --- | --- |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | 0px height warning; the script already scrolls through, so recapture |
+| Old design still showing | change not synced yet, or upload rejected | served CSS lacks the new rule |
+| User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
+| Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
+| Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
+| Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthRatio` ≠ 1, every band shifted equally |
+| Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
+| Wrong copy, prices, images | dev store data or placeholders | out of scope |
+
+**Out of scope unless asked:** copy, prices and product data, image content, and the
+header and footer when they aren't the target. Figma's own defects (typos, white-on-white
+text, stray layers) go in the report as notes for the designer.
+
+**Design calls go in the report and are never fixed silently:**
+- departures for accessibility (contrast, focus, keyboard);
+- behaviour Figma doesn't specify (hover, overflow, a breakpoint with no frame);
+- anything that needs new JS;
+- a design note that contradicts its frame.
+
+## Report
+
+One table per section with columns: breakpoint | delta | severity | outcome. The outcome
+is one of: fixed in round N, remaining (design call / stuck / out of scope), or artifact.
+Below the tables:
+- rounds used;
+- sections visually unverified, and why;
+- notes for the designer;
+- the path to the last round's dir.
+
+Never write "matches Figma". Write "N rounds: X fixed, Y remaining (listed)".
