@@ -1,0 +1,80 @@
+# Why `look-closely` exists
+
+## The premise
+
+Front-end tickets often end with "make it match the Figma". Before this skill, the method
+for that lived in one Shopify theme repo's `CLAUDE.local.md`:
+
+- a Host-rewriting proxy;
+- a two-viewport screenshot script;
+- "read the PNGs and compare".
+
+The traps were scattered across that repo's memories. They covered the wrong store, blank
+carousels, stale CSS, Figma export limits, and the image reader's cost. A Shopify app repo
+needed the same loop for its theme app extension blocks under `shopify app dev`, and had
+none of it. One skill now carries the method for both, and the repos keep only facts that
+belong to them, such as store aliases and passwords.
+
+## The failure it prevents
+
+The comparison looks done and isn't. Past runs show the pattern:
+
+- **Obvious deltas missed.** Examples: a hero at 466px against Figma's 580px, recorded as
+  "580"; desktop type left at tablet; a 12px chevron where Figma has 20px; weight 400 for
+  500; a beige border for lavender; extra icons the design doesn't have.
+- **Non-bugs chased.** Blank carousels from `content-visibility`, a scrollbar gutter
+  narrowing a 393 capture, element screenshots scrolling a rail, a capture that raced the
+  sync, and the wrong store.
+- **Screenshots taken and never compared side by side.**
+
+A single image read is good at confirming what it's told to look for. It is bad at
+noticing what it wasn't told about, and bad at claiming nothing changed.
+
+## Why three channels
+
+- **Pixels** (difference overlay and hot bands) can't overlook a region. Every band must be
+  explained.
+- **Numbers** (computed styles against Figma spec values) catch the 4px and weight-500
+  deltas eyes round away.
+- **Eyes** catch what neither of the others can name: a missing element, the wrong mode,
+  odd wrapping.
+
+The reader starts with an at-a-glance pass, because the obvious misses happened while
+readers were deep in details. It also sees last round's list only *after* writing its own,
+so it isn't anchored on it.
+
+## Why the helper script
+
+Every capture trap was found the hard way and fixed in throwaway scratch scripts that were
+then forgotten:
+
+- Host-header rewriting;
+- scroll-through painting;
+- frozen animations;
+- clip capture instead of element screenshots;
+- no scrollbar gutter;
+- hidden sticky chrome;
+- real-pointer states;
+- native-resolution tiles, because vision models downscale wide images;
+- store and theme printed on every shot.
+
+One tested file stops that relearning. Composing the images in headless Chromium means no
+image libraries to install.
+
+## Why 5 rounds, and the stop rules
+
+The old cap was 3 passes, and runs ended with deltas still open. Five gives room to fix
+regressions a fix introduced. The cap still counts *compares*, never fixes, so nothing
+reported as fixed went unverified. "Close" is defined by a listed remainder, not pixel
+parity. That matches the original guidance: bail when stuck, ask, and don't loop forever.
+
+## Why model-invocable
+
+Overnight runs (`/good-night-have-fun` visual-tune tickets) and other skills need to call
+it. A user-invoked skill can't be called by another skill.
+
+## When not to use it
+
+- There is no hi-fi design. Use plain screenshots for a sanity check.
+- The work is behaviour, not appearance.
+- The design is low-fi or a wireframe, where pixel deltas are noise.

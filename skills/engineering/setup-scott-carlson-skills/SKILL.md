@@ -46,7 +46,8 @@ Required, and what needs each one:
 | Prerequisite | Needed by | Check |
 | --- | --- | --- |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
-| Figma MCP | `jira-intake` design context; `pr-description` screenshots | Is `get_design_context` among your tools? |
+| Figma MCP | `jira-intake` design context; `pr-description` screenshots; `look-closely` reference frames and spec values | Is `get_design_context` among your tools? |
+| Playwright for Node | `look-closely` captures | `node -e "require('playwright')"` |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `spring-cleaning` | `gh auth status` |
 | Codex | `pr-review`'s peer-review step; tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
 | Gemini via `agy` (optional) | second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
@@ -86,7 +87,8 @@ skills stop working and which degrade:
 - **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all; `spring-cleaning`
   leaves JIRA refs unchecked and files reminders as GitHub issues.
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
-  Both still work.
+  Both still work. `look-closely` needs Figma PNGs exported by hand and loses its spec-value check.
+- **No Playwright** → `look-closely` can't capture; it can still compare screenshots you supply.
 - **No `gh`** → the two PR skills and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
 - **No Codex** → `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
 - **No Gemini (`agy`)** → `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional; nothing breaks.
