@@ -30,6 +30,7 @@ work in a worktree off `origin/<default>` on branch `less-is-more/<YYYY-MM-DD>`,
 `mkdir -p`; if it can't be written, fall back to `<primary-parent>/<repo-dir-name>-less-is-more-<YYYY-MM-DD>`
 and say so. If the branch or worktree already exists from an earlier run, show me and ask before
 reusing or removing it.
+
 Untracked files (`CLAUDE.local.md`, memories) aren't in the worktree — tell them apart with
 `git ls-files --error-unmatch <path>` — so they are read and edited at their real paths in the primary
 checkout and backed up (step 5). Every worker prompt below gets the worktree path, the primary checkout
@@ -50,8 +51,9 @@ something imports it, and Codex doesn't load `CLAUDE.md` — and are labeled est
   `.claude/CLAUDE.md` variants; `~/.claude/CLAUDE.md`; `AGENTS.md` and `~/.codex/AGENTS.md`; every
   `@`-import of those (imports load eagerly, links don't); `MEMORY.md`; `.claude/rules/*.md` and
   `~/.claude/rules/*.md` without a `paths:` field; the managed-policy `CLAUDE.md`, if any (counted,
-  never edited); `SessionStart` hooks in settings, listed as unmeasured (read their config, never run them); descriptions of model-invocable skills and agents (user, project, and plugin); MCP
-  server instructions (from `session-context.md`; `.mcp.json` and `~/.claude.json` only say which
+  never edited); `SessionStart` hooks in settings, listed as unmeasured (read their config, never run
+  them); descriptions of model-invocable skills and agents (user, project, and plugin); MCP server
+  instructions (from `session-context.md`; `.mcp.json` and `~/.claude.json` only say which
   servers are configured) and tool schemas (from `/context`, or unmeasured).
 - **Path-scoped** — nested `CLAUDE.md`/`AGENTS.md`, `.claude/rules/*.md` with `paths:`.
 - **On demand** — linked docs, ADRs, memory bodies, skill bodies. Listed, not audited.
@@ -102,7 +104,8 @@ Where it goes:
 Any local file you create must be git-ignored. Check with `git check-ignore`; if it isn't ignored, add
 it to the exclude file at `git -C <primary> rev-parse --git-path info/exclude`, which is personal,
 rather than to `.gitignore`, which is a team-visible change. If the local file you'd append to is
-**tracked**, the line would land in team history — say so and ask before touching it. Back these files up like memories (step 5), because git can't restore them.
+**tracked**, the line would land in team history — say so and ask before touching it. Back these
+files up like memories (step 5), because git can't restore them.
 
 ## 4. Ask me — hard stop
 
@@ -110,8 +113,7 @@ Read `verdicts.md` yourself. Use the structured-question tool if there is one.
 
 1. **Clear-cut, this repo only** — files that load only in this repo (tracked files, its local files,
    its memories). Print the numbered list (verdict, target, reason — plus the replacement text for a
-   compress and the destination for a move), then one question: approve
-   all / all except some / none.
+   compress and the destination for a move), then one question: approve all / all except some / none.
 2. **Fence** — one question per item, recommendation first, with the line quoted.
 3. **Beyond this repo** — anything that loads in other repos too (the user-global file, parent-directory
    `CLAUDE.md`, `~/.codex/AGENTS.md`, user-level agents and skills), plus MCP/plugin config — one
@@ -130,8 +132,8 @@ a file this run created. Keep the newest 5 backup runs.
 
 If I approved step 3b's guardrail, write it yourself at the primary checkout — the line, any
 `@AGENTS.local.md` import, and the `info/exclude` entry. Then delegate the other approved edits, fully
-specified, one at a time: `micro-worker` for line edits,
-`fast-worker` for moves that create files. A **move** that takes content out of memory into a repo doc
+specified, one at a time: `micro-worker` for line edits, `fast-worker` for moves that create files.
+A **move** that takes content out of memory into a repo doc
 leaves the memory in place until the PR merges — list it as pending. Keep `MEMORY.md` in sync.
 
 An approved **config** change goes through its owner, never a hand edit: a CLI command such as
@@ -157,8 +159,8 @@ this step: remove the worktree and branch, and step 7 says "no repo changes, no 
 
 ## 7. Report
 
-Every-turn tokens before → after, per agent — "after" recounted from the files as applied, not step 3's
-projection — (and `/context`'s numbers if I gave them), changes by verdict,
-backup path, PR URL, pending removals, and report-only items left for me. Tell me to run `/context`
+Every-turn tokens before → after, per agent ("after" recounted from the files as applied, not step 3's
+projection), and `/context`'s numbers if I gave them; changes by verdict, backup path, PR URL,
+pending removals, and report-only items left for me. Tell me to run `/context`
 again in a fresh session to see the real number. Once the PR is open, remove the worktree; keep the
 branch.
