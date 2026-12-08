@@ -66,7 +66,7 @@ path-scoped line or section gets exactly one verdict, one reason from this list,
 | **compress** | Needed, but says it in more words than it takes |
 | **hook** | A prose rule a hook could enforce deterministically — report-only, larger change |
 | **keep** | Commands, paths, hard never-dos, facts the model can't infer, a correction tied to a real incident |
-| **config** | An MCP server, plugin, skill, or agent this repo doesn't use — report-only unless I approve |
+| **config** | An MCP server, plugin, skill, or agent this repo doesn't use — report-only unless I approve (step 5 says how it's applied) |
 
 Each verdict is **clear-cut** or **fence**. Fence any non-**keep** verdict — cut, move, or compress —
 that touches a possible guardrail: a never-do, anything a `feedback` memory records with a **Why**,
@@ -103,8 +103,9 @@ Read `verdicts.md` yourself. Use the structured-question tool if there is one.
    all / all except some / none.
 2. **Fence** — one question per item, recommendation first, with the line quoted.
 3. **Beyond this repo** — anything that loads in other repos too (the user-global file, parent-directory
-   `CLAUDE.md`, `~/.codex/AGENTS.md`, user-level agents and skills), plus MCP/plugin config and hook
-   proposals — one multi-select, one option per edit, clear-cut or not. Never bundled into ask 1.
+   `CLAUDE.md`, `~/.codex/AGENTS.md`, user-level agents and skills), plus MCP/plugin config — one
+   multi-select, one option per edit, clear-cut or not. Never bundled into ask 1. Hook proposals
+   aren't asked about; they go straight to the report.
 4. **Memory-approval guardrail** — only if step 3b proposed one: the file and the line, recommend yes.
 
 ## 5. Apply
@@ -119,6 +120,11 @@ a file this run created. Keep the newest 5 backup runs.
 Then delegate the approved edits, fully specified, one at a time: `micro-worker` for line edits,
 `fast-worker` for moves that create files. A **move** that takes content out of memory into a repo doc
 leaves the memory in place until the PR merges — list it as pending. Keep `MEMORY.md` in sync.
+
+An approved **config** change goes through its owner, never a hand edit: a CLI command such as
+`claude mcp remove <name> -s <scope>` (never edit `~/.claude.json` while Claude Code is running), or
+the source of a skill or agent that is synced or plugin-installed, since its installed copy is
+overwritten on the next sync. Where there's no such route, give me the exact change to make instead.
 
 Repo changes go on the one branch, one commit per change, in the repo's commit convention. Run the
 repo's verification gate yourself; drop any commit that breaks what passes on `origin/<default>`.
