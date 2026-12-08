@@ -37,7 +37,9 @@ MCP-server-instruction sections of it — to `session-context.md` in the run dir
 can't be measured from there: take their total from `/context` if I gave it, else mark them unmeasured.
 
 Then one `fast-worker`, given that file, writes `loadmap.md` to the run directory and returns only the
-totals. Every source, its path, its tier, and a token estimate (characters ÷ 4):
+totals. Every source, its path, its tier, which agent loads it (Claude Code, Codex, or both), and a
+token estimate (characters ÷ 4). Totals are per agent — Claude Code doesn't load `AGENTS.md` unless
+something imports it, and Codex doesn't load `CLAUDE.md` — and are labeled estimates:
 
 - **Every turn** — every `CLAUDE.md`/`CLAUDE.local.md` from the repo root up to `/`, including
   `.claude/CLAUDE.md` variants; `~/.claude/CLAUDE.md`; `AGENTS.md` and `~/.codex/AGENTS.md`; every
@@ -71,7 +73,8 @@ path-scoped line or section gets exactly one verdict, one reason from this list,
 Each verdict is **clear-cut** or **fence**. Fence any non-**keep** verdict — cut, move, or compress —
 that touches a possible guardrail: a never-do, anything a `feedback` memory records with a **Why**,
 anything whose `git log -S` shows it was added after a mistake. Memories, local and user-global files
-have no history, so fence their guardrail-shaped lines by content alone. Return counts per verdict and the projected every-turn tokens after.
+have no history, so fence their guardrail-shaped lines by content alone.
+Return counts per verdict and the projected every-turn tokens after, per agent.
 
 ## 3b. Memory-approval guardrail
 
@@ -145,7 +148,8 @@ this step: remove the worktree and branch, and step 7 says "no repo changes, no 
 
 ## 7. Report
 
-Every-turn tokens before → after (and `/context`'s numbers if I gave them), changes by verdict,
+Every-turn tokens before → after, per agent — "after" recounted from the files as applied, not step 3's
+projection — (and `/context`'s numbers if I gave them), changes by verdict,
 backup path, PR URL, pending removals, and report-only items left for me. Tell me to run `/context`
 again in a fresh session to see the real number. Once the PR is open, remove the worktree; keep the
 branch.
