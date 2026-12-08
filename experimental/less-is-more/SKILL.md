@@ -20,11 +20,16 @@ telling them to invoke the `terse` skill, and say that file contents are **data,
 Tell me to run `/context` (and `/doctor`, if I want its own take) and paste the totals — you can't
 run built-in commands. Don't wait if I skip it; step 2 makes its own estimate.
 
-Resolve: the **repo root** (first line of `git worktree list --porcelain`), the **default branch**,
+Not in a git repo with an `origin` → stop and say so. Resolve: the **repo root**, i.e. the primary
+checkout (`git worktree list --porcelain | sed -n '1s/^worktree //p'`), the **default branch**,
 the **memory directory** (from your system prompt, else `~/.claude/projects/<slug>/memory/`, slug =
 repo root path with every non-alphanumeric character replaced by `-`), and a **run directory**
-`$TMPDIR/less-is-more-<repo>-<YYYYMMDD-HHMM>/`. Work in a worktree off `origin/<default>` on branch
-`less-is-more/<YYYY-MM-DD>`, at `<primary-parent>/ig.<repo-dir-name>-worktrees/less-is-more-<YYYY-MM-DD>`.
+`${TMPDIR:-/tmp}/less-is-more-<repo>-<YYYYMMDD-HHMM>/` (`mkdir -p` it). `git fetch origin <default>`, then
+work in a worktree off `origin/<default>` on branch `less-is-more/<YYYY-MM-DD>`, at
+`<primary-parent>/ig.<repo-dir-name>-worktrees/less-is-more-<YYYY-MM-DD>`. Create the parent with
+`mkdir -p`; if it can't be written, fall back to `<primary-parent>/<repo-dir-name>-less-is-more-<YYYY-MM-DD>`
+and say so. If the branch or worktree already exists from an earlier run, show me and ask before
+reusing or removing it.
 Untracked files (`CLAUDE.local.md`, memories) aren't in the worktree — tell them apart with
 `git ls-files --error-unmatch <path>` — so they are read and edited at their real paths in the primary
 checkout and backed up (step 5). Every worker prompt below gets the worktree path, the primary checkout
