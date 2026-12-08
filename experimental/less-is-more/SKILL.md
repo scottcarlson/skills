@@ -139,8 +139,10 @@ An approved **config** change goes through its owner, never a hand edit: a CLI c
 the source of a skill or agent that is synced or plugin-installed, since its installed copy is
 overwritten on the next sync. Where there's no such route, give me the exact change to make instead.
 
-Repo changes go on the one branch, one commit per change, in the repo's commit convention. Run the
-repo's verification gate yourself; drop any commit that breaks what passes on `origin/<default>`.
+Repo changes go on the one branch, one commit per change, in the repo's commit convention. Find the
+repo's verification gate (its CLAUDE.md/AGENTS.md, then `package.json` scripts or CI config) and run it
+yourself. If it fails, check whether it also fails on `origin/<default>`; drop a commit only for a
+failure the branch introduced (`git rebase --onto <sha>^ <sha>`), rerun, and tell me what was dropped.
 
 ## 6. Ship — hard stop
 
