@@ -109,10 +109,12 @@ Read `verdicts.md` yourself. Use the structured-question tool if there is one.
 
 ## 5. Apply
 
-Back up first, with `cp`, everything git can't restore — memories, `MEMORY.md`, untracked
-`CLAUDE.local.md`, any user-global file I approved — to
-`<memory-dir>/../less-is-more-backups/<YYYYMMDD-HHMM>/`, with a `MANIFEST.md` of original path,
-change, and restore command. Keep the newest 5 backup runs.
+Back up first, with `cp`, every file git can't restore before its first edit — memories, `MEMORY.md`,
+`CLAUDE.local.md`/`AGENTS.local.md`, the `info/exclude` file, and any file outside the repo I approved —
+to `<memory-dir>/../less-is-more-backups/<YYYYMMDD-HHMM>/` (`mkdir -p` it), preserving full paths so two
+`CLAUDE.md` files can't clobber each other. Write-once per file per run: the first copy is the state a
+restore brings back. `MANIFEST.md` records original path, change, and restore command — `rm <path>` for
+a file this run created. Keep the newest 5 backup runs.
 
 Then delegate the approved edits, fully specified, one at a time: `micro-worker` for line edits,
 `fast-worker` for moves that create files. A **move** that takes content out of memory into a repo doc
