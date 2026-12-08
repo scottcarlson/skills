@@ -91,11 +91,13 @@ change. Back these files up like memories (step 5), because git can't restore th
 
 Read `verdicts.md` yourself. Use the structured-question tool if there is one.
 
-1. **Clear-cut** — print the numbered list (verdict, target, reason), then one question: approve
+1. **Clear-cut, this repo only** — files that load only in this repo (tracked files, its local files,
+   its memories). Print the numbered list (verdict, target, reason), then one question: approve
    all / all except some / none.
 2. **Fence** — one question per item, recommendation first, with the line quoted.
-3. **Outside the repo** — the user-global file, MCP/plugin config, hook proposals — one multi-select.
-   Each change to a user-global file is approved individually: it loads in every repo.
+3. **Beyond this repo** — anything that loads in other repos too (the user-global file, parent-directory
+   `CLAUDE.md`, `~/.codex/AGENTS.md`, user-level agents and skills), plus MCP/plugin config and hook
+   proposals — one multi-select, one option per edit, clear-cut or not. Never bundled into ask 1.
 4. **Memory-approval guardrail** — only if step 3b proposed one: the file and the line, recommend yes.
 
 ## 5. Apply
