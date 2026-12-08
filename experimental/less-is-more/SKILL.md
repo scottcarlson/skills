@@ -62,7 +62,7 @@ path-scoped line or section gets exactly one verdict, one reason from this list,
 | Verdict | When |
 | --- | --- |
 | **cut** | Inferable from the code or config · enforced by a linter, hook, validator, or CI (name it) · aspirational or generic ("write clean code") · duplicated elsewhere in the chain (keep the narrowest copy whose load scope still covers every path and agent that needs it; never cut a tracked copy because a personal file repeats it) · a memory restating what the repo records |
-| **move** | Applies to some paths or tasks only → nested file, path-scoped rule, or skill · rationale or history → ADR or WHY, leaving a one-line link |
+| **move** | Applies to some paths or tasks only → nested file, path-scoped rule, or skill · rationale or history → ADR or WHY, leaving a one-line link · an `@`-import of a doc only some tasks need → a plain link |
 | **compress** | Needed, but says it in more words than it takes |
 | **hook** | A prose rule a hook could enforce deterministically — report-only, larger change |
 | **keep** | Commands, paths, hard never-dos, facts the model can't infer, a correction tied to a real incident |
