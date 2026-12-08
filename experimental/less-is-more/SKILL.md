@@ -127,9 +127,14 @@ Show me the commit list and the drafted PR (title per repo convention, else `cho
 more`; description: every-turn tokens before → after for the repo's own files, one line per commit,
 repo report-only items). The PR is team-visible: memories, local and user-global edits, and personal
 config never appear in it — they go in step 7's report. Push and `gh pr create` only after I confirm.
+If I decline, leave the worktree and branch in place and give me their paths.
+
+If nothing was committed — I approved nothing in the repo, or the gate dropped every commit — skip
+this step: remove the worktree and branch, and step 7 says "no repo changes, no PR".
 
 ## 7. Report
 
 Every-turn tokens before → after (and `/context`'s numbers if I gave them), changes by verdict,
 backup path, PR URL, pending removals, and report-only items left for me. Tell me to run `/context`
-again in a fresh session to see the real number. Remove the worktree once the branch is pushed.
+again in a fresh session to see the real number. Once the PR is open, remove the worktree; keep the
+branch.
