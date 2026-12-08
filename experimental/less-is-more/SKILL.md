@@ -72,8 +72,9 @@ have no history, so fence their guardrail-shaped lines by content alone. Return 
 
 Memories are the one every-turn source a session can grow on its own. Check yourself whether
 `CLAUDE.local.md` or `AGENTS.local.md` at the primary checkout says, in any wording, that standing
-memories are added only on my approval. If either does, leave it alone; it's a **keep**. If neither
-does, propose adding this line:
+memories are added only on my approval — and whether that file actually loads. If a loaded file
+says it, leave it alone; it's a **keep**. If only an `AGENTS.local.md` that nothing imports says it,
+propose just the `@AGENTS.local.md` import below. If neither says it, propose adding this line:
 
 > Add a standing memory for this repo only after I approve it: propose the memory and wait for a yes.
 
