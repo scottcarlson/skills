@@ -9,7 +9,7 @@ disable-model-invocation: true
 *Why this skill exists, and when not to use it: [WHY.md](./WHY.md).*
 
 Every line that loads on every turn competes for the model's attention on every turn. This skill
-makes each one earn its place. Truth is `/spring-cleaning`'s job; this skill assumes a line is true
+makes each one earn its place. Truth is `spring-cleaning`'s job; this skill assumes a line is true
 and asks whether it's worth paying for.
 
 You are the orchestrator: route, ask, verify. Bulk reads go to subagents, whose prompts open by
