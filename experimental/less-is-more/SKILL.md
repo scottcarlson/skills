@@ -42,7 +42,9 @@ its path, its tier, and a token estimate (characters ÷ 4):
 
 It also flags **identical or near-identical files** loaded twice (byte-compare, then diff) — a
 container home that differs from the host home loads the same global file as both "user" and
-"parent project".
+"parent project". Check whether the two paths are **one physical file** (same `realpath`, or same
+device and inode from `stat -L`) — a bind mount makes them so, and cutting either copy empties both.
+A whole-file duplicate is a **config** finding (fix the load path), never a line cut.
 
 ## 3. Verdicts
 
