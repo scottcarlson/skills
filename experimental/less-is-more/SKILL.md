@@ -135,8 +135,9 @@ the `info/exclude` entry — at the primary checkout for untracked files. If I a
 **tracked** local file, that edit is a repo change: make it in the worktree and commit it below. Then
 delegate the other approved edits, fully
 specified, one at a time: `micro-worker` for line edits, `fast-worker` for moves that create files.
-A **move** that takes content out of memory into a repo doc
-leaves the memory in place until the PR merges — list it as pending. Keep `MEMORY.md` in sync.
+A **move** into a repo doc out of a live file outside the worktree — a memory, an untracked local file,
+or a user-global file — leaves the source in place until the PR merges, so nothing is lost if the gate
+drops the commit or I decline the PR. List it as pending. Keep `MEMORY.md` in sync.
 
 An approved **config** change goes through its owner, never a hand edit: a CLI command such as
 `claude mcp remove <name> -s <scope>` (never edit `~/.claude.json` while Claude Code is running), or
