@@ -117,8 +117,9 @@ repo's verification gate yourself; drop any commit that breaks what passes on `o
 ## 6. Ship — hard stop
 
 Show me the commit list and the drafted PR (title per repo convention, else `chore: ✂️ less is
-more`; description: every-turn tokens before → after, one line per change, report-only items). Push
-and `gh pr create` only after I confirm.
+more`; description: every-turn tokens before → after for the repo's own files, one line per commit,
+repo report-only items). The PR is team-visible: memories, local and user-global edits, and personal
+config never appear in it — they go in step 7's report. Push and `gh pr create` only after I confirm.
 
 ## 7. Report
 
