@@ -108,7 +108,7 @@ Each subagent writes `$RUN/claude/<shard>.md` in the **finding format** below an
 - Confidence: high | medium | low
 ```
 
-IDs are `C-<n>` for yours and `G-<n>` for Gemini's. Concatenate the shards into `$RUN/claude-findings.md`.
+IDs must be unique across the whole run, because rulings, provenance, and finding-to-commit mappings all key off them. Give each shard its own prefix before launching it: `C<k>-<n>` for shard `<k>` (`C1-1`, `C1-2`, `C2-1`, …), `CA-<n>` for the architecture subagent, and `G-<n>` for Gemini. Concatenate the shards into `$RUN/claude-findings.md`.
 
 ### 4. Gemini's independent review (blind to yours)
 
