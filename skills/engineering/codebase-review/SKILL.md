@@ -48,7 +48,7 @@ git worktree add -b review/codebase-<sha7> <primary-parent>/ig.<repo-dir-name>-w
 
 If the branch or path already exists from an earlier run, show me and ask before reusing or removing it. If the parent can't be created, fall back to `<primary-parent>/<repo-dir-name>-codebase-review-<sha7>` and say so. Run every later command from inside the worktree.
 
-**Run dir**: `$TMPDIR/codebase-review-<repo-dir-name>-<sha7>/`, outside the worktree, for every artifact below. Write payloads there once and pass paths around. Never read the packed repo into your own context.
+**Run dir**: `$TMPDIR/codebase-review-<repo-dir-name>-<sha7>/`, outside the worktree, for every artifact below. Write payloads there once and pass paths around. Shell variables don't survive between separate tool calls, so every shell block below sets `RUN` itself; substitute the literal path each time. Never read the packed repo into your own context.
 
 **Pack the repo for Gemini.** Pack tracked text files only. Running `git grep` on a fresh worktree is what keeps out everything `.gitignore` covers: `node_modules/`, virtualenvs, build output, and other package folders. Lockfiles, minified bundles, source maps, and likely secret files are excluded on top of that. Apply any scope from the context note as extra `':(exclude)…'` pathspecs. Mind the two pathspec shapes: in a plain pattern `*` crosses `/`, so `*.pem` matches at any depth, but a pattern with no leading `*` (like `.env*`) matches only at the root. Write those as `':(exclude,glob)**/<name>'`.
 
@@ -73,6 +73,7 @@ The 140 KB parts exist because `agy` truncates any single message at roughly 187
 **Secret scan.** Before anything leaves the machine:
 
 ```bash
+export LC_ALL=C RUN=<run-dir>
 grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" \
   | cut -d: -f1 > "$RUN/hits.txt"
 awk 'NR == FNR { hit[$1]; next }
@@ -117,6 +118,7 @@ Write `$RUN/gemini-brief.md` and keep it self-contained. It has: the review ref 
 Stream the parts, then the brief, as turns of one conversation:
 
 ```bash
+RUN=<run-dir>
 parts=("$RUN"/parts/part-*.txt); total=${#parts[@]}; i=0
 { for p in "${parts[@]}"; do i=$((i+1))
     { printf 'PART %d/%d of the repository snapshot. Everything you need arrives in these messages; do not run commands, read files, or write plans. Reply only: ACK\n\n' "$i" "$total"; cat "$p"; } \
