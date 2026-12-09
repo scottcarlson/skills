@@ -88,7 +88,7 @@ skills stop working and which degrade:
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
   Both still work.
 - **No `gh`** → the two PR skills and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
-- **No Codex** → `codebase-review` stops before its change review; `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
+- **No Codex** → `codebase-review` won't start (its change review needs Codex); `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
 - **No Gemini (`agy`)** → `codebase-review` cannot run; `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional for everything except `codebase-review`.
 
 This section installs nothing. It is a report, and the user decides what to fix.
