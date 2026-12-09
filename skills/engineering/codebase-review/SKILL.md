@@ -73,10 +73,14 @@ The 140 KB parts exist because `agy` truncates any single message at roughly 187
 **Secret scan.** Before anything leaves the machine:
 
 ```bash
-grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" | cut -d'|' -f1
+grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" \
+  | cut -d: -f1 > "$RUN/hits.txt"
+awk 'NR == FNR { hit[$1]; next }
+     /^===== FILE: .* =====$/ { f = substr($0, 13, length($0) - 18); next }
+     FNR in hit { split($0, a, "|"); print f ":" a[1] + 0 }' "$RUN/hits.txt" "$RUN/repo.txt"
 ```
 
-On any hit, map it back to its `===== FILE:` path. Show me the paths and line numbers only, never the matched values, and drop those files from `files.txt` and re-pack unless I say otherwise. To re-pack, rerun the block from the `while` loop on, not the `git grep` (that would restore the dropped files). It clears `parts/` before splitting, so no leftover part can still carry a dropped file to step 4.
+This prints `<path>:<line>` per hit and never the matched text, so don't open `repo.txt` or the file around a hit to "check" it; that would pull the secret into your context. Show me the paths and line numbers only, and drop those files from `files.txt` and re-pack unless I say otherwise. To re-pack, rerun the block from the `while` loop on, not the `git grep` (that would restore the dropped files). It clears `parts/` before splitting, so no leftover part can still carry a dropped file to step 4.
 
 **Size gate.** If `repo.txt` is over ~2.5 MB, stop and propose a scope (by top-level directory) rather than truncating silently.
 
