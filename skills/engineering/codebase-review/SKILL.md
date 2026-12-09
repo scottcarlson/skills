@@ -157,7 +157,7 @@ The adjudicator reads the actual code and rules on every item:
 - `MERGE <ID>+<ID>` — both are right in part; give the combined change.
 - `REJECT <ID>` — not real, overstated, or not worth changing, with the reason.
 
-Each ruling cites the code it checked. **The adjudicator's ruling decides.** You aren't a second vote. If a ruling rests on a factual error you can show (wrong file, misread line), send it back once with the evidence; its second ruling stands. Write rulings to `$RUN/rulings.md`.
+Each ruling cites the code it checked. **The adjudicator's ruling decides.** You aren't a second vote. If a ruling rests on a factual error you can show (wrong file, misread line), send it back once with the evidence; its second ruling stands. Each adjudicator writes its own `$RUN/rulings/<area>.md`, since parallel adjudicators would overwrite a shared file. Concatenate them into `$RUN/rulings.md`.
 
 ### 7. The agreed list — confirm scope
 
