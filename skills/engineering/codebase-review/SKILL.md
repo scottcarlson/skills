@@ -89,7 +89,7 @@ This prints `<path>:<line>` per hit and never the matched text, so don't open `r
 
 ### 3. Your own review (blind to Gemini)
 
-Launch this in the **same message** as step 4, so the two reviews run concurrently and neither sees the other.
+Launch this in the **same message** as step 4, so the two reviews run concurrently and neither sees the other. Step 4's `agy` call must go to the background (`run_in_background`), or it blocks the turn, and a whole-repo stream outlasts a foreground call's timeout anyway.
 
 Bulk reading goes to subagents. Shard the files in `files.txt` by top-level directory or module into at most ~8 shards of roughly equal size, and spawn one `general-purpose` subagent per shard. Then add **one cross-cutting architecture subagent**, told to call the Skill tool with `"codebase-design"` and look for shallow modules, misplaced seams, and duplication across shards. Every prompt opens by telling the subagent to invoke the `terse` skill. Each subagent gets the worktree path, its file list, the review ref, the context note, and the two axes the `code-review` skill uses, adapted for a whole tree with no diff:
 
@@ -115,7 +115,7 @@ IDs must be unique across the whole run, because rulings, provenance, and findin
 
 Write `$RUN/gemini-brief.md` and keep it self-contained. It has: the review ref and SHA; the context note; the two axes above in one paragraph each; the finding format above (with `G-` IDs); and the rules. Rules: review the whole snapshot from the code alone; cite exact file paths and the line numbers shown in the snapshot; prefer fewer, real findings over a long speculative list; don't run commands, read files, or write plans; answer in the finding format only. It must **not** contain your findings or any hint of what you expect.
 
-Stream the parts, then the brief, as turns of one conversation:
+Stream the parts, then the brief, as turns of one conversation. Run this block in the background and check its result once your shards have returned:
 
 ```bash
 RUN=<run-dir>
