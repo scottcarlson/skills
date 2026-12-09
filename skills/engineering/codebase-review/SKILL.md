@@ -96,6 +96,8 @@ Bulk reading goes to subagents. Shard the files in `files.txt` by top-level dire
 - **Standards** — the repo's documented conventions (`CLAUDE.md`, `AGENTS.md`, `CONTEXT.md`, contributing docs, lint/format config), plus `code-review`'s smell baseline.
 - **Spec** — does the code do what the repo's own docs, ADRs, README, and docstrings say it does?
 
+Neither the shards nor Gemini can see `code-review`'s smell baseline unless you hand it to them. Read the baseline from `code-review`'s `SKILL.md` (its step 3, both binding rules included) and paste it verbatim into every shard prompt and into step 4's brief, so both blind reviews apply the same rubric.
+
 Each subagent writes `$RUN/claude/<shard>.md` in the **finding format** below and returns only a count and the path.
 
 **Finding format** (both reviews use it, so step 5 can line them up):
@@ -113,7 +115,7 @@ IDs must be unique across the whole run, because rulings, provenance, and findin
 
 ### 4. Gemini's independent review (blind to yours)
 
-Write `$RUN/gemini-brief.md` and keep it self-contained. It has: the review ref and SHA; the context note; the two axes above in one paragraph each; the finding format above (with `G-` IDs); and the rules. Rules: review the whole snapshot from the code alone; cite exact file paths and the line numbers shown in the snapshot; prefer fewer, real findings over a long speculative list; don't run commands, read files, or write plans; answer in the finding format only. It must **not** contain your findings or any hint of what you expect.
+Write `$RUN/gemini-brief.md` and keep it self-contained. It has: the review ref and SHA; the context note; the two axes above in one paragraph each, with the smell baseline pasted verbatim; the finding format above (with `G-` IDs); and the rules. Rules: review the whole snapshot from the code alone; cite exact file paths and the line numbers shown in the snapshot; prefer fewer, real findings over a long speculative list; don't run commands, read files, or write plans; answer in the finding format only. It must **not** contain your findings or any hint of what you expect.
 
 Stream the parts, then the brief, as turns of one conversation. Run this block in the background and check its result once your shards have returned:
 
