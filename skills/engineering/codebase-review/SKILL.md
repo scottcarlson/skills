@@ -184,8 +184,8 @@ Give Codex (`codex:codex-rescue`) the worktree path, the commit range `<base-sha
 
 Apply its feedback:
 
-- **Revise** — add a `fixup!` commit for the target (`git commit --fixup=<sha>`), then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base-sha>`.
-- **Drop** — remove that commit by rebasing it out, and mark the finding deferred with Codex's reason.
+- **Revise** — add a `fixup!` commit per target (`git commit --fixup=<sha>`). Make all of them first, then run one `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base-sha>` (the `-i` stays: non-interactive `--autosquash` needs git 2.44+, and macOS ships older).
+- **Drop** — after the autosquash, remove each dropped commit with `git rebase --onto <sha>^ <sha>`, newest first. Every rewrite changes the SHAs after it, so re-resolve each target by its commit subject (`git log --format='%H %s' <base-sha>..HEAD`) right before dropping it. Mark the finding deferred with Codex's reason.
 - **You disagree with Codex** — don't override it yourself. Send the commit, Codex's objection, and your reasoning to the step-6 adjudicator; its ruling decides.
 
 After any rewrite, re-record the full SHAs and **rerun the gate yourself**.
