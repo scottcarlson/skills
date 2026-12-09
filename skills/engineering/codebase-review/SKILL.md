@@ -171,7 +171,7 @@ For each approved finding, in severity order, make the change and commit it alon
 
 **Rebase now, not at push time.** If the review ref was a pinned commit behind the default branch's tip, `git fetch origin` and rebase onto `origin/<default-branch>` here, so the gate, Codex, and my final confirmation all see the commits that will actually be pushed. On a conflict, stop and tell me instead of resolving it blind. Record the commit you rebased onto as `<base-sha>` and re-record every finding's SHA. Without a rebase, `<base-sha>` is `<review-sha>`. Every range below uses `<base-sha>`.
 
-Then find this repo's verification gate (CI config, `package.json` scripts, `CLAUDE.md`'s "before committing" section) and **run it yourself**. Never trust a subagent's report that it passed. If a commit breaks the gate and two fixes don't resolve it, drop that commit, mark the finding deferred with the error, and continue.
+Then find this repo's verification gate (CI config, `package.json` scripts, `CLAUDE.md`'s "before committing" section) and **run it yourself**. Never trust a subagent's report that it passed. If the gate fails, find the first commit that breaks it: `git bisect start HEAD <base-sha> && git bisect run <gate-command>`, then `git bisect reset`. Fix that commit with `git commit --fixup=<sha>` and `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base-sha>`, so the finding stays one commit, then re-record the SHAs and rerun the gate. If two fixes don't resolve it, drop the commit (`git rebase --onto <sha>^ <sha>`), mark the finding deferred with the error, and continue.
 
 Completion: `git log <base-sha>..HEAD --oneline` shows one commit per implemented finding, and the gate's result is recorded verbatim.
 
