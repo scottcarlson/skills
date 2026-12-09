@@ -53,7 +53,7 @@ If the branch or path already exists from an earlier run, show me and ask before
 **Pack the repo for Gemini.** Pack tracked text files only. Running `git grep` on a fresh worktree is what keeps out everything `.gitignore` covers: `node_modules/`, virtualenvs, build output, and other package folders. Lockfiles, minified bundles, source maps, and likely secret files are excluded on top of that. Apply any scope from the context note as extra `':(exclude)…'` pathspecs.
 
 ```bash
-export LC_ALL=C RUN=<run-dir>; mkdir -p "$RUN/parts"
+export LC_ALL=C RUN=<run-dir>; mkdir -p "$RUN"
 git -c core.quotepath=off grep -I -l -e '' -- . \
   ':(exclude)*.lock' ':(exclude)package-lock.json' ':(exclude)pnpm-lock.yaml' ':(exclude)yarn.lock' \
   ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.map' ':(exclude)*.svg' \
@@ -62,6 +62,7 @@ while IFS= read -r f; do
   printf '\n===== FILE: %s =====\n' "$f"
   awk '{ if (length($0) > 2000) $0 = substr($0, 1, 2000) " …[line truncated]"; printf "%5d| %s\n", NR, $0 }' "$f"
 done < "$RUN/files.txt" > "$RUN/repo.txt"
+rm -rf "$RUN/parts"; mkdir -p "$RUN/parts"   # never leave a stale part from an earlier pack
 awk -v dir="$RUN/parts" -v max=140000 '{ len = length($0) + 1
   if (size + len > max && size > 0) { close(out); n++; size = 0 }
   out = sprintf("%s/part-%03d.txt", dir, n); print > out; size += len }' "$RUN/repo.txt"
@@ -75,7 +76,7 @@ The 140 KB parts exist because `agy` truncates any single message at roughly 187
 grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" | cut -d'|' -f1
 ```
 
-On any hit, map it back to its `===== FILE:` path. Show me the paths and line numbers only, never the matched values, and drop those files from `files.txt` and re-pack unless I say otherwise.
+On any hit, map it back to its `===== FILE:` path. Show me the paths and line numbers only, never the matched values, and drop those files from `files.txt` and re-pack unless I say otherwise. To re-pack, rerun the block from the `while` loop on, not the `git grep` (that would restore the dropped files). It clears `parts/` before splitting, so no leftover part can still carry a dropped file to step 4.
 
 **Size gate.** If `repo.txt` is over ~2.5 MB, stop and propose a scope (by top-level directory) rather than truncating silently.
 
