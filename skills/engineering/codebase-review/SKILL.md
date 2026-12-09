@@ -60,7 +60,7 @@ git -c core.quotepath=off grep -I -l -e '' -- . \
   ':(exclude,glob)**/.env*' ':(exclude)*.pem' ':(exclude)*.key' > "$RUN/files.txt"
 while IFS= read -r f; do
   printf '\n===== FILE: %s =====\n' "$f"
-  awk '{ if (length($0) > 2000) $0 = substr($0, 1, 2000) " …[line truncated]"; printf "%5d| %s\n", NR, $0 }' "$f"
+  awk '{ if (length($0) > 2000) $0 = substr($0, 1, 2000) " …[line truncated]"; printf "%5d| %s\n", NR, $0 }' < "$f"
 done < "$RUN/files.txt" > "$RUN/repo.txt"
 rm -rf "$RUN/parts"; mkdir -p "$RUN/parts"   # never leave a stale part from an earlier pack
 awk -v dir="$RUN/parts" -v max=140000 '{ len = length($0) + 1
