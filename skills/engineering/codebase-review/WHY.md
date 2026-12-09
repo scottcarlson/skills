@@ -29,9 +29,9 @@ ties, it would be judging its own review against a rival's, which is the bias th
 exists to remove. Fable reads the code for each item and rules; the orchestrator can send a ruling
 back once with evidence of a factual error, and no more.
 
-That's a deliberate exception to the usual "Fable is for visual reads" rule: you asked for Fable to
-settle disagreements, and the context note can swap it for Opus (`deep-reasoner`) when cost matters
-more.
+That's a deliberate exception to the usual "Fable is for visual reads" rule: ruling between two
+whole-repo reviews is the highest-stakes judgement in the run, so it gets the strongest reasoner by
+default, and the context note can swap it for Opus (`deep-reasoner`) when cost matters more.
 
 ## Codex reviews the changes, not the findings
 
