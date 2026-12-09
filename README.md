@@ -111,7 +111,7 @@ mid-session, after you've spent the context.
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for `spring-cleaning` | those two can't run; `spring-cleaning` leaves JIRA refs unchecked |
 | Figma MCP | `jira-intake`, `pr-description` | design context skipped; both still work |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | those can't run |
-| Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` stops at its change review |
+| Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` won't start (its change review needs Codex) |
 | Gemini via `agy` | `codebase-review`; optional elsewhere | `codebase-review` can't run (no independent review) |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | setup offers to rewrite it to Opus |
 
