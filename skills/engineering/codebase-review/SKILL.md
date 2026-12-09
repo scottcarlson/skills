@@ -165,20 +165,22 @@ A whole-repo review can produce more changes than belong in one PR. **Stop and s
 
 For each approved finding, in severity order, make the change and commit it alone. Never batch two findings or two categories into one commit. Straightforward fixes may go to a `fast-worker` subagent, one at a time, since they share the worktree. Use plain commit messages (`fix: guard against empty cursor in paginate()`) with no mention of the review process, models, or categories. Record each full SHA (`git rev-parse HEAD`) against its finding ID.
 
+**Rebase now, not at push time.** If the review ref was a pinned commit behind the default branch's tip, `git fetch origin` and rebase onto `origin/<default-branch>` here, so the gate, Codex, and my final confirmation all see the commits that will actually be pushed. On a conflict, stop and tell me instead of resolving it blind. Record the commit you rebased onto as `<base-sha>` and re-record every finding's SHA. Without a rebase, `<base-sha>` is `<review-sha>`. Every range below uses `<base-sha>`.
+
 Then find this repo's verification gate (CI config, `package.json` scripts, `CLAUDE.md`'s "before committing" section) and **run it yourself**. Never trust a subagent's report that it passed. If a commit breaks the gate and two fixes don't resolve it, drop that commit, mark the finding deferred with the error, and continue.
 
-Completion: `git log <review-sha>..HEAD --oneline` shows one commit per implemented finding, and the gate's result is recorded verbatim.
+Completion: `git log <base-sha>..HEAD --oneline` shows one commit per implemented finding, and the gate's result is recorded verbatim.
 
 ### 9. Codex reviews the proposed changes
 
-Give Codex (`codex:codex-rescue`) the worktree path, the commit range `<review-sha>..HEAD`, the agreed list with provenance and each finding's SHA, the context note, and the gate result. Tell it to mimic terse style and keep identifiers and errors exact. Ask it, **per commit**:
+Give Codex (`codex:codex-rescue`) the worktree path, the commit range `<base-sha>..HEAD`, the agreed list with provenance and each finding's SHA, the context note, and the gate result. Tell it to mimic terse style and keep identifiers and errors exact. Ask it, **per commit**:
 
 - `APPROVE`, `REVISE` (with the exact change), or `DROP` (with the reason);
 - anything a commit breaks elsewhere, and anything in the agreed list that was implemented wrongly or incompletely.
 
 Apply its feedback:
 
-- **Revise** — add a `fixup!` commit for the target (`git commit --fixup=<sha>`), then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <review-sha>`.
+- **Revise** — add a `fixup!` commit for the target (`git commit --fixup=<sha>`), then `GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash <base-sha>`.
 - **Drop** — remove that commit by rebasing it out, and mark the finding deferred with Codex's reason.
 - **You disagree with Codex** — don't override it yourself. Send the commit, Codex's objection, and your reasoning to the step-6 adjudicator; its ruling decides.
 
@@ -194,8 +196,6 @@ If Codex is unreachable or out of credits after one retry, stop and tell me. Off
 git push -u origin review/codebase-<sha7>
 gh pr create --base <default-branch> --head review/codebase-<sha7> --title "review(ai): 🤖 codebase review — <short summary>" --body-file <path>
 ```
-
-If the review ref was a pinned commit behind the default branch's tip, rebase onto `origin/<default-branch>` before pushing, and tell me about any conflicts instead of resolving them blind.
 
 Afterwards, offer to remove the worktree (`git worktree remove <path>` from the primary checkout) and the run dir; keep the branch. Don't remove anything uncommitted without my say-so.
 
