@@ -50,14 +50,14 @@ If the branch or path already exists from an earlier run, show me and ask before
 
 **Run dir**: `$TMPDIR/codebase-review-<repo-dir-name>-<sha7>/`, outside the worktree, for every artifact below. Write payloads there once and pass paths around. Never read the packed repo into your own context.
 
-**Pack the repo for Gemini.** Pack tracked text files only. Running `git grep` on a fresh worktree is what keeps out everything `.gitignore` covers: `node_modules/`, virtualenvs, build output, and other package folders. Lockfiles, minified bundles, source maps, and likely secret files are excluded on top of that. Apply any scope from the context note as extra `':(exclude)…'` pathspecs.
+**Pack the repo for Gemini.** Pack tracked text files only. Running `git grep` on a fresh worktree is what keeps out everything `.gitignore` covers: `node_modules/`, virtualenvs, build output, and other package folders. Lockfiles, minified bundles, source maps, and likely secret files are excluded on top of that. Apply any scope from the context note as extra `':(exclude)…'` pathspecs. Mind the two pathspec shapes: in a plain pattern `*` crosses `/`, so `*.pem` matches at any depth, but a pattern with no leading `*` (like `.env*`) matches only at the root. Write those as `':(exclude,glob)**/<name>'`.
 
 ```bash
 export LC_ALL=C RUN=<run-dir>; mkdir -p "$RUN"
 git -c core.quotepath=off grep -I -l -e '' -- . \
-  ':(exclude)*.lock' ':(exclude)package-lock.json' ':(exclude)pnpm-lock.yaml' ':(exclude)yarn.lock' \
+  ':(exclude)*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' \
   ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.map' ':(exclude)*.svg' \
-  ':(exclude).env*' ':(exclude)*.pem' ':(exclude)*.key' > "$RUN/files.txt"
+  ':(exclude,glob)**/.env*' ':(exclude)*.pem' ':(exclude)*.key' > "$RUN/files.txt"
 while IFS= read -r f; do
   printf '\n===== FILE: %s =====\n' "$f"
   awk '{ if (length($0) > 2000) $0 = substr($0, 1, 2000) " …[line truncated]"; printf "%5d| %s\n", NR, $0 }' "$f"
