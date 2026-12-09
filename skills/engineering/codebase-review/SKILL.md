@@ -34,6 +34,7 @@ If the note asks for something this skill's safety stops forbid (e.g. "don't ask
 **Tools.** All required. Stop and tell me which is missing if any fail; don't silently degrade.
 
 - `gh auth status`, and a GitHub remote (`gh repo view`).
+- `command -v jq`: step 4 builds and reads the Gemini stream with it.
 - Gemini: `command -v agy && agy models | grep -E '^gemini-4-neon-(xhigh|high)'`. Use `gemini-4-neon-xhigh` if listed, else `gemini-4-neon-high`. Without Gemini, this skill has no independent review. Offer `/pr-review` or a Codex-only review as an alternative, and continue only if I choose one.
 - Codex (`codex:codex-rescue`) is reachable. Step 9 depends on it, so a missing Codex stops the run here, before any code leaves the machine. Step 9's fallback covers only Codex failing mid-run.
 
