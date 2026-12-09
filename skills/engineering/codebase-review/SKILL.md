@@ -57,7 +57,8 @@ export LC_ALL=C RUN=<run-dir>; mkdir -p "$RUN"
 git -c core.quotepath=off grep -I -l -e '' -- . \
   ':(exclude)*.lock' ':(exclude,glob)**/package-lock.json' ':(exclude,glob)**/pnpm-lock.yaml' \
   ':(exclude)*.min.js' ':(exclude)*.min.css' ':(exclude)*.map' ':(exclude)*.svg' \
-  ':(exclude,glob)**/.env*' ':(exclude)*.pem' ':(exclude)*.key' > "$RUN/files.txt"
+  ':(exclude,glob)**/.env*' ':(exclude)*.pem' ':(exclude)*.key' \
+  ':(exclude,glob)**/id_rsa*' ':(exclude,glob)**/id_ecdsa*' ':(exclude,glob)**/id_ed25519*' > "$RUN/files.txt"
 while IFS= read -r f; do
   printf '\n===== FILE: %s =====\n' "$f"
   awk '{ if (length($0) > 2000) $0 = substr($0, 1, 2000) " …[line truncated]"; printf "%5d| %s\n", NR, $0 }' < "$f"
@@ -74,14 +75,14 @@ The 140 KB parts exist because `agy` truncates any single message at roughly 187
 
 ```bash
 export LC_ALL=C RUN=<run-dir>
-grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" \
+grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|[rs]k_live_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10,}' "$RUN/repo.txt" \
   | cut -d: -f1 > "$RUN/hits.txt"
 awk 'NR == FNR { hit[$1]; next }
      /^===== FILE: .* =====$/ { f = substr($0, 13, length($0) - 18); next }
      FNR in hit { split($0, a, "|"); print f ":" a[1] + 0 }' "$RUN/hits.txt" "$RUN/repo.txt"
 ```
 
-This prints `<path>:<line>` per hit and never the matched text, so don't open `repo.txt` or the file around a hit to "check" it; that would pull the secret into your context. Show me the paths and line numbers only, and drop those files from `files.txt` and re-pack unless I say otherwise. To re-pack, rerun the block from the `while` loop on, not the `git grep` (that would restore the dropped files). It clears `parts/` before splitting, so no leftover part can still carry a dropped file to step 4.
+The patterns catch common key shapes only; a clean scan is a backstop, not proof the pack is secret-free, which is one more reason the confirmation below exists. This prints `<path>:<line>` per hit and never the matched text, so don't open `repo.txt` or the file around a hit to "check" it; that would pull the secret into your context. Show me the paths and line numbers only, and drop those files from `files.txt` and re-pack unless I say otherwise. To re-pack, rerun the block from the `while` loop on, not the `git grep` (that would restore the dropped files). It clears `parts/` before splitting, so no leftover part can still carry a dropped file to step 4.
 
 **Size gate.** If `repo.txt` is over ~2.5 MB, stop and propose a scope (by top-level directory) rather than truncating silently.
 
