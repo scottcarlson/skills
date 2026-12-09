@@ -49,7 +49,7 @@ Required, and what needs each one:
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots | Is `get_design_context` among your tools? |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | `gh auth status` |
 | Codex | `pr-review`'s peer-review step; `codebase-review`'s change review (required); tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
-| Gemini via `agy` (optional) | required by `codebase-review`; second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
+| Gemini via `agy` (optional except for `codebase-review`) | required by `codebase-review`, which needs Neon specifically (`gemini-4-neon-high` or `-xhigh`; Carbon passes this check but not that skill's); second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | See section C. |
 
 **Local state.** `~/.claude/agents/` — which definitions already exist. `~/.claude/CLAUDE.md` — does
