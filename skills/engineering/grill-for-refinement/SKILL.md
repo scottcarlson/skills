@@ -84,16 +84,23 @@ For every question asked:
 
 ### 5. Draft the comment, confirm, then post
 
-At the end of the session, draft **one** comment combining both lists (omit either section if it's empty):
+At the end of the session, draft **one** short comment: a 2-3 bullet summary of where the ticket stands, then **at most 2-3** open MVP or fast-follow questions for team refinement. Cut hard to get there:
+
+- **Don't post the points I resolved.** They stay in the session (or a memory, if they're worth keeping), not in the comment.
+- **Drop any question a teammate already asked** in the ticket's comments. Don't repeat it.
+- **Leave out bugs and nice-to-haves.** Only MVP or fast-follow questions go in.
+- **Design and copy questions go to Figma comments**, not this Jira comment. List them for me separately so I can leave them on the frame.
+
+If nothing is left open, the comment is just the summary.
 
 ```markdown
 **Refinement notes**
 
-Resolved during ai pre-refinement:
-- Q: <question> — A: <my answer>
-- Q: <question> — A: <my answer>
+Summary:
+- <where the ticket stands>
+- <where the ticket stands>
 
-Open questions for team refinement:
+Open questions for team refinement (MVP or fast-follow only):
 - <question the team needs to answer>
 - <question the team needs to answer>
 ```
