@@ -25,7 +25,7 @@ Everything after the command, quotes stripped, is an optional **context note**. 
 
 - **A role swap** — e.g. "use Opus, not Fable, to compare differences." Honor it exactly: here that means `deep-reasoner` replaces `exhaustive-reasoner` as the adjudicator in steps 6 and 9. Name the substitution in the final PR's provenance section.
 - **A pinned ref** — e.g. "use abc123 as the point of your review for all agents." Read it as "review the tree **as of** that commit": it becomes the review ref in step 2, and every reviewer (your subagents, Gemini, the adjudicator, Codex) is told it. If the note says **since** a ref, review the whole tree for context but report only findings in code changed after that ref. Gemini can't run git, so compute the list yourself in step 2 (`git diff --name-only <ref>...<review-sha> > "$RUN/since-files.txt"`) and paste it into every shard prompt and into Gemini's brief. If you can't tell which reading is meant, ask once.
-- **Scope or emphasis** — "focus on auth," "skip the tests," "no nice-to-haves." Apply it to what's packed and reviewed (steps 3–4), what survives (step 7), and what's touched (step 8).
+- **Scope or emphasis** — "focus on auth," "skip the tests," "no nice-to-haves." Apply it to what's packed and reviewed (steps 2–4), what survives (step 7), and what's touched (step 8).
 
 If the note asks for something this skill's safety stops forbid (e.g. "don't ask, just push"), keep the stop and say why.
 
