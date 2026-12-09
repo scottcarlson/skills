@@ -110,8 +110,9 @@ mid-session, after you've spent the context.
 | [`mattpocock/skills`](https://github.com/mattpocock/skills) | everything | `grill-for-refinement` breaks; pipeline dead-ends at planning and implementation |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for `spring-cleaning` | those two can't run; `spring-cleaning` leaves JIRA refs unchecked |
 | Figma MCP | `jira-intake`, `pr-description` | design context skipped; both still work |
-| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `spring-cleaning` | those can't run |
-| Codex | `pr-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step |
+| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | those can't run |
+| Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` stops at its change review |
+| Gemini via `agy` | `codebase-review`; optional elsewhere | `codebase-review` can't run (no independent review) |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | setup offers to rewrite it to Opus |
 
 `terse` and `im-dumb` need nothing.
@@ -130,6 +131,7 @@ when *not* to use it. Read the `WHY.md` first if you're deciding whether you wan
 | 🔍 **`grill-for-refinement`** | Sharpens one ticket to refinement-ready. Drafts a comment; posts on your confirmation. | [why](./skills/engineering/grill-for-refinement/WHY.md) |
 | 📝 **`pr-description`** | Writes or rewrites a scannable description for an existing PR. | [why](./skills/engineering/pr-description/WHY.md) |
 | 👀 **`pr-review`** | Reviews a PR, folds in Copilot's findings, has Codex peer-review them, then opens a follow-up PR with fixes. | [why](./skills/engineering/pr-review/WHY.md) |
+| 🔭 **`codebase-review`** | Whole-repo review: you and Gemini Neon review the full codebase blind, Fable adjudicates disagreements, Codex reviews the fixes, then one PR. | [why](./skills/engineering/codebase-review/WHY.md) |
 | 🧹 **`spring-cleaning`** | Audits memories and agentic docs for stale, conflicting, and misplaced content, plus the open items and reminders they track. Two blind audits, an adjudicator, your decisions, then one PR. | [why](./skills/engineering/spring-cleaning/WHY.md) |
 | ✂️ **`terse`** | Low-token mode. Looks like a style preference; it's the load-bearing context primitive for the rest. | [why](./skills/productivity/terse/WHY.md) |
 | 🧸 **`im-dumb`** | Re-explains the last response (or a follow-up) in plain, friendly language. | [why](./skills/productivity/im-dumb/WHY.md) |
