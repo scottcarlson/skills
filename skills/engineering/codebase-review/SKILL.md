@@ -129,6 +129,7 @@ parts=("$RUN"/parts/part-*.txt); total=${#parts[@]}; i=0
   done
   jq -Rs -c '{event:"user",message:{role:"user",content:.}}' "$RUN/gemini-brief.md"
 } > "$RUN/gemini-input.ndjson"
+mkdir -p "$RUN/agy-cwd" && cd "$RUN/agy-cwd"   # empty: the excluded files stay out of reach
 agy --model <gemini-model> --mode plan --input-format stream-json --output-format stream-json -p "" \
   < "$RUN/gemini-input.ndjson" > "$RUN/gemini-raw.ndjson"
 grep '"event":"result"' "$RUN/gemini-raw.ndjson" | jq -r '.result.status' | sort | uniq -c
