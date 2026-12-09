@@ -48,7 +48,7 @@ git worktree add -b review/codebase-<sha7> <primary-parent>/ig.<repo-dir-name>-w
 
 If the branch or path already exists from an earlier run, show me and ask before reusing or removing it. If the parent can't be created, fall back to `<primary-parent>/<repo-dir-name>-codebase-review-<sha7>` and say so. Run every later command from inside the worktree.
 
-**Run dir**: `$TMPDIR/codebase-review-<repo-dir-name>-<sha7>/`, outside the worktree, for every artifact below. Write payloads there once and pass paths around. Shell variables don't survive between separate tool calls, so every shell block below sets `RUN` itself; substitute the literal path each time. Never read the packed repo into your own context.
+**Run dir**: `${TMPDIR:-/tmp}/codebase-review-<repo-dir-name>-<sha7>/`, outside the worktree, for every artifact below. Write payloads there once and pass paths around. Shell variables don't survive between separate tool calls, so every shell block below sets `RUN` itself; substitute the literal path each time. Never read the packed repo into your own context.
 
 **Pack the repo for Gemini.** Pack tracked text files only. Running `git grep` on a fresh worktree is what keeps out everything `.gitignore` covers: `node_modules/`, virtualenvs, build output, and other package folders. Lockfiles, minified bundles, source maps, and likely secret files are excluded on top of that. Apply any scope from the context note as extra `':(exclude)…'` pathspecs. Mind the two pathspec shapes: in a plain pattern `*` crosses `/`, so `*.pem` matches at any depth, but a pattern with no leading `*` (like `.env*`) matches only at the root. Write those as `':(exclude,glob)**/<name>'`.
 
