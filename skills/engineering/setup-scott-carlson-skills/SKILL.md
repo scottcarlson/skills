@@ -47,9 +47,9 @@ Required, and what needs each one:
 | --- | --- | --- |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots | Is `get_design_context` among your tools? |
-| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `spring-cleaning` | `gh auth status` |
-| Codex | `pr-review`'s peer-review step; tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
-| Gemini via `agy` (optional) | second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
+| `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | `gh auth status` |
+| Codex | `pr-review`'s peer-review step; `codebase-review`'s change review (required); tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
+| Gemini via `agy` (optional except for `codebase-review`) | required by `codebase-review`, which needs Neon specifically (`gemini-4-neon-high` or `-xhigh`; Carbon passes this check but not that skill's); second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
 | A Fable-capable plan | `exhaustive-reasoner` as shipped | See section C. |
 
 **Local state.** `~/.claude/agents/` — which definitions already exist. `~/.claude/CLAUDE.md` — does
@@ -87,9 +87,9 @@ skills stop working and which degrade:
   leaves JIRA refs unchecked and files reminders as GitHub issues.
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
   Both still work.
-- **No `gh`** → the two PR skills and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
-- **No Codex** → `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
-- **No Gemini (`agy`)** → `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional; nothing breaks.
+- **No `gh`** → the two PR skills, `codebase-review`, and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
+- **No Codex** → `codebase-review` won't start (its change review needs Codex); `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
+- **No Gemini (`agy`)** → `codebase-review` cannot run; `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional for everything except `codebase-review`.
 
 This section installs nothing. It is a report, and the user decides what to fix.
 
