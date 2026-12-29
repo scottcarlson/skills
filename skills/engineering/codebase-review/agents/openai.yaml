@@ -1,0 +1,5 @@
+interface:
+  display_name: "Codebase Review"
+  short_description: "Review a whole repo with two blind reviewers, adjudicate, fix, and open a PR"
+policy:
+  allow_implicit_invocation: false

@@ -46,8 +46,15 @@ a few Figma frames and a spike doc would otherwise spend the context the intervi
 deleted at the end. There's nothing worth caching about a ticket you're about to change.
 
 **Posts only on confirmation.** The output is a comment on a ticket the whole team reads. It drafts,
-shows the full text, and waits. It also splits what you answered from what the team still has to
-discuss, so the comment doesn't imply agreement nobody gave.
+shows the full text, and waits.
+
+**The comment is short on purpose.** It used to post everything: the points you resolved as Q/A
+pairs, then every open question. Teammates pushed back. One such comment ran to 16 questions and
+about 700 words, and the reply was to moderate the AI and put the design questions in Figma.
+Another repeated questions a teammate had already asked. So the comment now carries a 2-3 bullet
+summary and at most 2-3 MVP or fast-follow questions. It leaves out bugs, nice-to-haves and
+repeated questions, and sends design and copy questions to Figma. Your resolved answers stay in the
+session, which also keeps the comment from implying agreement the team never gave.
 
 ## When not to use it
 

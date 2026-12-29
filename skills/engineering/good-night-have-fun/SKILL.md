@@ -129,6 +129,11 @@ catch any issue that merely mentions the spec — including the spec's own sibli
 cross-reference each other — and the `ready-for-agent` label alone catches unrelated issues
 elsewhere in the repo.
 
+GitHub writes those cross-reference events asynchronously — about 30 seconds after a child is
+created, while `sub_issue_added` appears at once. A dry-run straight after `/to-tickets` can
+therefore fail with `FATAL: #<spec> has no cross-referenced issues`. Poll the timeline and rerun;
+do not edit the tickets.
+
 The `## Parent` section's format varies by vintage of the ticket generator: `Spec: #356 · ADR 0017`
 and a bare `#27` are both in the wild. Match the spec number **anywhere inside that section** and
 nowhere else. Anchoring on a `Spec:` prefix finds zero children on older repos, which is
@@ -136,6 +141,18 @@ indistinguishable from "this spec has no work left".
 
 It parses each child's `## Blocked by` section into edges. Values are `- #<n>` lines, or a literal
 saying there are none. Any other non-blank line is a hard fail rather than a guess.
+
+This section is the **only** source of edges: GitHub's native issue dependencies are ignored. Every
+child needs the section even when native dependencies are set — write both, ending with `None (can
+start immediately)` or one `- #<n>` line per blocker. Everything from the heading down to the next
+`## ` heading is parsed, so nothing unheaded may trail it:
+
+- **Jira keys go in as `(ABC-123)`, not `[ABC-123]`.** A bracketed key makes the Jira–GitHub
+  integration append a `[ABC-123]: https://…` link reference to the end of the body, which lands in
+  the section and fails as `unrecognised line in '## Blocked by'`.
+- **Trailers go above `## Blocked by`** — the Claude Code attribution line fails the same way.
+
+Dry-run `graph.sh` after publishing tickets to catch either before the night starts.
 
 **Hard fail on any of:**
 
