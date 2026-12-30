@@ -112,9 +112,14 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   --selector '<section css>' --name <section> [--hide '<pop-up css>'] [--click/--hover '<css>']
 ```
 
-- **Check `shop`, `theme` and `warnings` on stdout before anything else.** The wrong store
-  or theme, an HTTP error, or a 0px element makes the round invalid. Fix the cause and
-  recapture.
+- **Check `shop`, `theme` and `warnings` on stdout before anything else.** What they say
+  decides what the shot is worth:
+  - **Invalid.** Fix the cause and recapture: the wrong store or theme; an HTTP error (except a 404
+    when the 404 page is the design); the password page, a redirect or a dropped parameter; nothing
+    captured; an element clipped, cut off or off the page; content still loading after a click.
+  - **Recapture once.** A blank, empty or 0px element, or an image that didn't load. The same again
+    means the page really renders that way: triage it as a delta.
+  - **A caveat.** Anything else. The shot stands, and the warning says what not to trust in it.
 - The viewport is 900px tall unless you pass `--height`. A section sized by the viewport (a drawer, a
   modal, a full-height hero) needs its frame's height, or it measures wrong with correct CSS. A run
   takes one height, so shoot each width on its own.
