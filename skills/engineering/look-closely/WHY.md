@@ -94,7 +94,8 @@ return text.
 ## When not to use it
 
 - The page isn't a Shopify storefront. The capture script looks for `Shopify.shop` and warns on
-  every shot without it.
+  every shot without it. Checkout, customer-account and admin extensions are the exception: they're
+  compared from screenshots the user supplies.
 - There is no hi-fi design. Use plain screenshots for a sanity check.
 - The work is behaviour, not appearance.
 - The design is low-fi or a wireframe, where pixel deltas are noise.
