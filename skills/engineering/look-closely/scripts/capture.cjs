@@ -72,7 +72,8 @@ function measure(root) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1 || cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
+    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
