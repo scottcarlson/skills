@@ -256,6 +256,10 @@ async function shoot(o) {
       const [asked, landed] = [new URL(origin.url), new URL(page.url())];
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
       if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
+      // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
+      // Not preview_theme_id: Shopify may swap it for a cookie, and `theme` above is the check that it took.
+      const dropped = [...asked.searchParams].filter(([k, v]) => k !== 'preview_theme_id' && !landed.searchParams.getAll(k).includes(v)).map(([k]) => k);
+      if (!locked && place(asked) === place(landed) && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
