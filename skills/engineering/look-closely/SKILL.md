@@ -193,6 +193,8 @@ numbers.
     >1 point on opacity; any difference in font family or weight, colour, border style, shadow or case.
   - A row's `opacity` is the element's own times its ancestors': set it against the layer opacity in
     `SPEC.md`, and a colour's `/75%` against the fill's.
+  - A row with `scale` is drawn that much larger or smaller (`[x, y]` if they differ). Its `box` already
+    includes it; multiply the row's other lengths by it before comparing.
   - A fill, border or shadow missing from an element's own row may be on its `::before` or `::after` row.
 - Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
   Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and

@@ -243,7 +243,17 @@ function measure(root) {
     const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
-    for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
+    let drawn = new DOMMatrix();
+    for (let n = el; n instanceof Element; n = n.parentElement) {
+      const ns = getComputedStyle(n);
+      opacity *= ns.opacity;
+      if (/^(contents|inline)$/.test(ns.display)) continue; // transforms don't apply
+      const [sx, sy = sx] = ns.scale === 'none' ? [1] : ns.scale.split(' ').map(Number);
+      if (sx !== 1 || sy !== 1 || ns.transform !== 'none') drawn = new DOMMatrix().scale(sx, sy).multiply(new DOMMatrix(ns.transform)).multiply(drawn);
+    }
+    // The box is as drawn, but the font and every CSS length are as written. Lengths of the axes, so a rotation or a flip is 1.
+    const scales = [Math.hypot(drawn.a, drawn.b), Math.hypot(drawn.c, drawn.d)].map((n) => Math.round(n * 100) / 100);
+    const scaled = scales.some((n) => Math.abs(n - 1) > 0.01) && { scale: scales[0] === scales[1] ? scales[0] : scales };
     // Buttons and cards often draw their border, fill or shadow here. There's no box to ask for, only the CSS size.
     const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
       const ps = getComputedStyle(el, which);
@@ -256,7 +266,7 @@ function measure(root) {
         px(parseFloat(ps.height) + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')),
       ];
       if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
-      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.webkitTextFillColor))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
+      return [{ el: name + which, ...scaled, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.webkitTextFillColor))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
     });
     const rounded = round(cs) && (clips('X') || clips('Y')); // the corners show on what it clips
     if (!ownText && !media && !Object.keys(painted).length && !spaced && !rounded && el !== root) {
@@ -272,6 +282,7 @@ function measure(root) {
     const m = {
       el: name,
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(px),
+      ...scaled,
     };
     if (ownText || field) {
       let color = hex((hinted ? hint : cs).webkitTextFillColor); // the same as `color` unless a theme sets it
