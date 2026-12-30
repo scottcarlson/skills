@@ -347,14 +347,32 @@ async function shoot(o) {
           };
           hide(document.body);
           const r = t.getBoundingClientRect();
-          return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+          // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
+          let cut, from; // from: an absolute box is clipped only from its containing block up
+          for (let n = t, p = up(t); p && !cut && p !== document.body && p !== document.documentElement; n = p, p = up(p)) {
+            const pos = n.nodeType === 1 && getComputedStyle(n).position;
+            if (pos === 'fixed') break; // the viewport's to clip, not an ancestor's
+            if (pos === 'absolute') from = n.offsetParent;
+            if (from && p !== from) continue;
+            from = null;
+            if (p.nodeType !== 1) continue;
+            const cs = getComputedStyle(p);
+            if (/^(contents|inline)$/.test(cs.display)) continue; // no box of its own to clip with
+            const b = p.getBoundingClientRect();
+            const [x0, y0] = [b.left + p.clientLeft, b.top + p.clientTop];
+            const overX = cs.overflowX !== 'visible' && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
+            const overY = cs.overflowY !== 'visible' && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
+            if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
+          }
+          return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height, cut };
         }));
+        if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else {
-          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });
           const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
           if (clip && (w < Math.floor(clip.width * scale) - 1 || h < Math.floor(clip.height * scale) - 1))
-            shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page, or sits in an inner scroller`);
+            shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page`);
           shot.png = file;
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
