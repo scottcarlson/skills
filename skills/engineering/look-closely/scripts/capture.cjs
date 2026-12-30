@@ -102,7 +102,9 @@ function measure(root) {
     }
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    // A field's text is its value or placeholder, not a child node.
+    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
+    const ownText = field ? el.selectedOptions?.[0]?.text || el.value || el.placeholder || '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
     const bordered = borders.some((b) => b !== '0');
@@ -116,12 +118,12 @@ function measure(root) {
       el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
     };
-    if (ownText) {
+    if (ownText || field) {
       m.text = ownText.slice(0, 40);
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
       if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = hex(cs.color);
+      m.color = hex(field && !el.value ? getComputedStyle(el, '::placeholder').color : cs.color);
       m.align = cs.textAlign;
     }
     if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
