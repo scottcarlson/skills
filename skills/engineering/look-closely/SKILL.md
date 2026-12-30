@@ -191,7 +191,7 @@ numbers.
 
 **Stuck:** a delta that survives two fix attempts stays in the report with what was tried,
 and you stop working on it. Ask the user if it blocks the others. Never loop past the cap.
-"Close" means every remaining delta is listed with a reason. It does not mean pixel parity.
+"Close" means every remaining major or minor delta is listed with a reason. It does not mean pixel parity.
 
 ## Reader brief
 
