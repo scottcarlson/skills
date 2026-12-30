@@ -355,7 +355,7 @@ async function shoot(o) {
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
               if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
-              if (el.matches(':modal')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              if (el.matches(':modal, :popover-open')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
             }
           };
           hide(document.body);
