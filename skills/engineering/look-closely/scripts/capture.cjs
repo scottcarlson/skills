@@ -494,7 +494,7 @@ async function shoot(o) {
           return { x, y, width: r.width, height: r.height, cut, off };
         }));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
-        if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
+        if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
         else {
           const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });
