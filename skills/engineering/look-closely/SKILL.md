@@ -196,8 +196,9 @@ numbers.
 - Make the smallest change, written the way the repo writes it (follow its AGENTS.md).
 - You may hand mechanical CSS edits to an implementation-tier agent.
 - Before recapturing, prove the change is being served: the dev server's log shows the sync
-  with no upload error, and the served HTML or CSS contains the new rule. A capture that
-  races the sync shows the old version.
+  with no upload error, and the served HTML or CSS contains the new rule. You need both: a
+  capture that races the sync shows the old version, and the local server can show a file the store
+  rejected.
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
@@ -263,8 +264,8 @@ for the list. If your harness can't continue a subagent, give a second one the l
 - Without `--store`, the CLI silently serves the last store it used. Store aliases and
   passwords live in the repo's docs.
 - One file whose change never appears while its siblings sync is an upload *rejection*.
-  Read the log; don't re-edit. Proof that an upload landed comes from the storefront
-  `?preview_theme_id=<id>`, not from the local server.
+  Read the log; don't re-edit. To see what the store really has, open the storefront with
+  `?preview_theme_id=<id>`.
 
 **App repo: `shopify app dev`, theme app extension blocks.**
 
@@ -293,7 +294,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | --- | --- | --- |
 | Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real |
 | Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
-| Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
+| Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule, or the server's log shows an upload error |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
