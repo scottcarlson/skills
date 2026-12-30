@@ -65,7 +65,7 @@ then forgotten:
 - native-resolution tiles, because vision models downscale wide images;
 - store and theme printed on every shot.
 
-One tested file stops that relearning. Composing the images in headless Chromium means no
+One shared file stops that relearning. Composing the images in headless Chromium means no
 image libraries to install.
 
 ## Why 5 rounds, and the stop rules
