@@ -21,6 +21,11 @@ const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
 
+// Older ones ignore .filter({ visible }) without an error, and shoot a hidden twin of the section.
+const { version } = require('playwright/package.json');
+const [major, minor] = version.split('.').map(Number);
+if (major === 1 && minor < 51) (console.error(`Playwright ${version} is too old: look-closely needs 1.51 or later`), process.exit(1));
+
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -58,6 +63,8 @@ function positive(v, flag, whole = true) {
   return n;
 }
 
+const isLocal = (u) => ['127.0.0.1', 'localhost'].includes(u.hostname);
+
 function reachable(host, port) {
   return new Promise((resolve) => {
     const s = net.connect({ host, port, timeout: 1500 }, () => (s.destroy(), resolve(true)));
@@ -70,9 +77,8 @@ function reachable(host, port) {
 // refuses to override Host, so a tiny proxy rewrites it.
 async function resolveOrigin(url) {
   const u = new URL(url);
-  const local = ['127.0.0.1', 'localhost'].includes(u.hostname);
   const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
-  if (!local || (await reachable(u.hostname, port))) return { url, close: () => {} };
+  if (!isLocal(u) || (await reachable(u.hostname, port))) return { url, close: () => {} };
   if (!(await reachable('host.docker.internal', port)))
     throw new Error(`nothing listening on ${u.host} or host.docker.internal:${port} — is the dev server running?`);
   const server = http.createServer((req, res) => {
@@ -88,6 +94,32 @@ async function resolveOrigin(url) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}${u.hash}`;
   return { url: proxied, close: () => server.close() };
+}
+
+// Added to every page: which box clips an element, for the measurements and the crop alike.
+function addBoxes() {
+  const flat = /^(contents|inline)$/; // no box of its own
+  window.__lookCloselyBoxes = {
+    // The parent, or for an absolute or fixed element its containing block. That can be an ancestor with a transform or
+    // containment (forcePaint adds some), positioned or not. null is the page or the viewport.
+    container(el, up = (n) => n.parentElement) {
+      const { position } = getComputedStyle(el);
+      let box = up(el);
+      if (!/^(absolute|fixed)$/.test(position)) return box;
+      for (; box; box = up(box)) {
+        const cs = getComputedStyle(box);
+        if (position === 'absolute' && cs.position !== 'static') break;
+        if (flat.test(cs.display)) continue;
+        if (['transform', 'translate', 'rotate', 'scale', 'perspective', 'filter', 'backdropFilter'].some((k) => cs[k] !== 'none')) break;
+        if (/layout|paint|strict|content/.test(cs.contain) || /transform|translate|rotate|scale|perspective|filter|contain/.test(cs.willChange)) break;
+      }
+      return box;
+    },
+    clips(box, axis) {
+      const cs = getComputedStyle(box);
+      return !flat.test(cs.display) && (cs[`overflow${axis}`] !== 'visible' || /paint|strict|content/.test(cs.contain));
+    },
+  };
 }
 
 // Runs in the page: visible elements under root, with the values a design spec states, and the fonts they
@@ -169,24 +201,28 @@ function measure(root) {
   const dim = (opacity) => opacity < 1 && { opacity: `${Math.round(opacity * 100)}%` };
   const round = (cs) => /[1-9]/.test(cs.borderRadius) && { radius: cs.borderRadius };
   const out = [];
+  const outside = new Set(); // measured, but not in the crop: a menu that opens below its header
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
   const windows = new Map();
+  const texts = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+  // `contents` leaves an element no box, but text directly in it is painted.
+  const textBox = (el) => {
+    const range = document.createRange();
+    const own = texts(el);
+    if (own.length) (range.setStartBefore(own[0]), range.setEndAfter(own.at(-1)));
+    return range.getBoundingClientRect();
+  };
+  const boxed = (el) => { while (getComputedStyle(el).display === 'contents') el = el.parentElement; return el; };
+  const boxes = window.__lookCloselyBoxes;
   const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
-    // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
-    let box = el.parentElement;
-    if (/^(absolute|fixed)$/.test(cs.position)) {
-      if ('offsetParent' in el) box = el.offsetParent;
-      else if (cs.position === 'fixed') box = null; // an <svg> has no offsetParent
-      else for (let b; box && (b = getComputedStyle(box)) && b.position === 'static' && b.transform === 'none'; ) box = box.parentElement;
-    }
-    const [left, top, right, bottom] = windows.get(box) ?? [-Infinity, -Infinity, Infinity, Infinity];
-    // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
-    const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
+    const contents = cs.display === 'contents';
+    const r = contents ? textBox(el) : el.getBoundingClientRect();
+    const [left, top, right, bottom] = windows.get(boxes.container(el)) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    const clips = (axis) => el !== document.body && boxes.clips(el, axis); // the page's own overflow belongs to the viewport
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
     const inner = [
       clips('X') ? Math.max(left, x0) : left,
@@ -197,22 +233,32 @@ function measure(root) {
     windows.set(el, inner);
     if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
-    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || (contents && cs.visibility !== 'visible') || !boxed(el).checkVisibility({ opacityProperty: true, visibilityProperty: !contents })) continue;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
     // A floating label hides the placeholder and shows its own text instead.
     const hint = field && !el.value && el.placeholder && getComputedStyle(el, '::placeholder');
-    const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
-    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    const hinted = hint && hint.opacity !== '0' && !clear(hint.webkitTextFillColor);
+    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : texts(el).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
-    const painted = paint(cs);
+    const painted = contents ? {} : paint(cs);
     // A transparent wrapper still carries the design's gap, padding and margins, which can be negative.
     const spaced = ['rowGap', 'columnGap', ...['Top', 'Right', 'Bottom', 'Left'].flatMap((s) => [`padding${s}`, `margin${s}`])].some((k) => px(cs[k])); // NaN for a `normal` gap
     const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
-    for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
+    let drawn = new DOMMatrix();
+    for (let n = el; n instanceof Element; n = n.parentElement) {
+      const ns = getComputedStyle(n);
+      opacity *= ns.opacity;
+      if (/^(contents|inline)$/.test(ns.display)) continue; // transforms don't apply
+      const [sx, sy = sx] = ns.scale === 'none' ? [1] : ns.scale.split(' ').map(Number);
+      if (sx !== 1 || sy !== 1 || ns.transform !== 'none') drawn = new DOMMatrix().scale(sx, sy).multiply(new DOMMatrix(ns.transform)).multiply(drawn);
+    }
+    // The box is as drawn, but the font and every CSS length are as written. Lengths of the axes, so a rotation or a flip is 1.
+    const scales = [Math.hypot(drawn.a, drawn.b), Math.hypot(drawn.c, drawn.d)].map((n) => Math.round(n * 100) / 100);
+    const scaled = scales.some((n) => Math.abs(n - 1) > 0.01) && { scale: scales[0] === scales[1] ? scales[0] : scales };
     // Buttons and cards often draw their border, fill or shadow here. There's no box to ask for, only the CSS size.
     const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
       const ps = getComputedStyle(el, which);
@@ -225,22 +271,35 @@ function measure(root) {
         px(parseFloat(ps.height) + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')),
       ];
       if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
-      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.color))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
+      return [{ el: name + which, ...scaled, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.webkitTextFillColor))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
     });
-    if (!ownText && !media && !Object.keys(painted).length && !spaced && el !== root) {
+    const rounded = round(cs) && (clips('X') || clips('Y')); // the corners show on what it clips
+    if (!ownText && !media && !Object.keys(painted).length && !spaced && !rounded && el !== root) {
       out.push(...pseudos);
       continue;
     }
+    // By its centre: grids and badges overhang by a few px everywhere. Off the page altogether is a closed drawer.
+    if (root !== document.body && (ownText || media || Object.keys(painted).length)) {
+      const [cx, cy] = [(Math.max(r.left, left) + Math.min(r.right, right)) / 2, (Math.max(r.top, top) + Math.min(r.bottom, bottom)) / 2];
+      const within = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+      if (!within(r0, cx, cy) && within({ left: 0, top: 0, right: document.documentElement.scrollWidth, bottom: document.documentElement.scrollHeight }, cx + scrollX, cy + scrollY)) outside.add(name);
+    }
     const m = {
       el: name,
-      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
+      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(px),
+      ...scaled,
     };
     if (ownText || field) {
-      let color = hex(hinted ? hint.color : cs.color);
+      let color = hex((hinted ? hint : cs).webkitTextFillColor); // the same as `color` unless a theme sets it
       if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
       Object.assign(m, type(hinted ? hint : cs, ownText, color));
     }
-    Object.assign(m, dim(opacity), painted, round(cs));
+    Object.assign(m, dim(opacity));
+    if (contents) { // its padding, margin and radius aren't painted
+      out.push(m, ...pseudos);
+      continue;
+    }
+    Object.assign(m, painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
     const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
@@ -248,8 +307,13 @@ function measure(root) {
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m, ...pseudos);
   }
-  return { rows: out, fonts: [...fonts] };
+  return { rows: out, fonts: [...fonts], outside: [...outside] };
 }
+
+// What hide() in the capture marks: things its inline styles can't reach.
+const HIDDEN =
+  '[data-look-closely-hidden]::backdrop{display:none!important}' +
+  '[data-look-closely-no-before]::before,[data-look-closely-no-after]::after{opacity:0!important;transition:none!important}';
 
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
@@ -354,7 +418,8 @@ async function shoot(o) {
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
-      const moved = !locked && place(asked) !== place(landed);
+      // Off a local server is different: the hosted store doesn't have your edits.
+      const moved = !locked && (place(asked) !== place(landed) || (isLocal(asked) && !isLocal(landed)));
       if (moved) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
       // Not preview_theme_id: Shopify may swap it for a cookie, and `theme` above is the check that it took.
@@ -362,8 +427,8 @@ async function shoot(o) {
       if (!locked && !moved && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
       const themeId = await page.evaluate(() => window.Shopify?.theme?.id);
       const wanted = asked.searchParams.get('preview_theme_id');
-      const swapped = Boolean(wanted && themeId && String(themeId) !== wanted);
-      if (swapped) shot.warnings.push(`asked for theme ${wanted}, but the store served ${themeId}: deleted, or a wrong id?`);
+      const swapped = Boolean(wanted && (themeId || shot.shop) && String(themeId) !== wanted);
+      if (swapped) shot.warnings.push(`asked for theme ${wanted}, but ${themeId ? `the store served ${themeId}: deleted, or a wrong id?` : "the page doesn't say which theme it is"}`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
@@ -379,7 +444,7 @@ async function shoot(o) {
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;caret-color:transparent!important}' +
-        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
+        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}' + HIDDEN;
       // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
       if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
@@ -426,7 +491,6 @@ async function shoot(o) {
         if (!(await stayed(page))) return;
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
-      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
       let missing;
@@ -441,19 +505,27 @@ async function shoot(o) {
           for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); // for those scripts to run
         });
         await finish();
+        await quiet(5); // scrolling to the target, or a transition's end, can fetch what goes in it
         missing = await target.evaluate(missingImages);
         await finish(); // an image that has just loaded may be fading in
         // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
         return page.evaluate(fontsReady);
       };
-      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
-      else if (await target.evaluate((t) => getComputedStyle(t).display === 'contents')) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
-      else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
+      const found = await target.count();
+      const boxless = found && (await target.evaluate((t) => getComputedStyle(t).display === 'contents'));
+      const settled = found && !boxless && (await settle());
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
+      if (!found) {
+        const shown = await page.locator(o.selector).evaluateAll((all) => all.map((e) => e.checkVisibility({ visibilityProperty: true })));
+        const why = !shown.length ? `nothing on the page matches ${o.selector}` : `${o.selector} is on the page but ${shown.some(Boolean) ? '0px tall or wide' : 'hidden'}`;
+        shot.warnings.push(`${why}: nothing captured or measured`);
+      } else if (boxless) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
+      else if (!settled) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const { rows, fonts } = await target.evaluate(measure);
+        const { rows, fonts, outside } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
@@ -461,59 +533,64 @@ async function shoot(o) {
           const r = e.getBoundingClientRect();
           return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         }));
+        // An app block with nothing to show can leave only a padded wrapper, with no children to look at.
+        const bare = rows.length === 1 && !['bg', 'image', 'border', 'outline', 'shadow'].some((k) => k in rows[0]) &&
+          (await target.evaluate((t) => !t.childElementCount && !t.shadowRoot && !t.textContent.trim() && !/^(img|svg|picture|video|canvas|iframe|embed|object|input|select|textarea|button)$/i.test(t.tagName)));
         // querySelectorAll stops at a shadow root, so a web component's content is painted but never measured. Nor is an iframe's (reviews, video).
         const shadowed = await target.evaluate((t) => [...new Set([t, ...t.querySelectorAll('*')]
           .filter((e) => (e.shadowRoot?.childElementCount || (e.tagName === 'IFRAME' && e.clientWidth > 1 && e.clientHeight > 1)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
           .map((e) => e.tagName.toLowerCase()))]);
         if (shadowed.length) shot.warnings.push(`content inside a shadow root or iframe is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
-        if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
+        if ((hollow && !rows.slice(1).some((r) => r.text)) || bare) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
+        if (outside.length) shot.warnings.push(`outside the target's box, so in the JSON but not in the PNG: ${outside.slice(0, 5).join(', ')}. If the design shows it, shoot it with a --selector of its own`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
-        const clip = o.selector && (await target.evaluate((t) => {
+        const clip = o.selector && (await target.evaluate((t, css) => {
           // contains() stops at a shadow root, and the target can be inside one, or slotted into one.
           const up = (n) => n.assignedSlot || n.parentNode || n.host;
           const within = (a, b) => { for (let n = b; n; n = up(n)) if (n === a) return true; return false; };
           const hide = (root) => {
+            const mark = (el, name) => {
+              el.setAttribute(`data-look-closely-${name}`, '');
+              // The page's own CSS doesn't reach into a shadow root.
+              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: css }));
+            };
             for (const el of root.querySelectorAll('*')) {
               if (within(t, el)) continue;
               if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one, and so can the target
+              for (const which of ['before', 'after']) { // a scrim is often one, on <body> or a wrapper of the target
+                const ps = getComputedStyle(el, `::${which}`);
+                if (/^(fixed|sticky)$/.test(ps.position) && !/^(none|normal)$/.test(ps.content)) mark(el, `no-${which}`);
+              }
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
+              const above = el.matches(':modal, :popover-open'); // over the whole page, whatever its position
               // Opacity, because a child can undo visibility. The transition: a shadow root's own CSS would fade it out slowly.
-              if (pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
-              if (!el.matches(':modal, :popover-open')) continue;
-              el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
-              // The page's own CSS doesn't reach into a shadow root.
-              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: '[data-look-closely-hidden]::backdrop{display:none!important}' }));
+              if (above || pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
+              if (above) mark(el, 'hidden'); // its ::backdrop ignores the opacity
             }
           };
-          hide(document.body);
+          hide(document);
           const r = t.getBoundingClientRect();
           // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
-          let cut, from; // from: an absolute box is clipped only from its containing block up
-          for (let n = t, p = up(t); p && !cut && p !== document.body && p !== document.documentElement; n = p, p = up(p)) {
-            const pos = n.nodeType === 1 && getComputedStyle(n).position;
-            if (pos === 'fixed') break; // the viewport's to clip, not an ancestor's
-            if (pos === 'absolute') from = n.offsetParent;
-            if (from && p !== from) continue;
-            from = null;
-            if (p.nodeType !== 1) continue;
-            const cs = getComputedStyle(p);
-            if (/^(contents|inline)$/.test(cs.display)) continue; // no box of its own to clip with
+          let cut;
+          const boxes = window.__lookCloselyBoxes;
+          const parent = (n) => { do n = up(n); while (n && n.nodeType !== 1); return n; }; // past a shadow root
+          for (let p = boxes.container(t, parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, parent)) {
             const b = p.getBoundingClientRect();
             const [x0, y0] = [b.left + p.clientLeft, b.top + p.clientTop];
-            const overX = cs.overflowX !== 'visible' && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
-            const overY = cs.overflowY !== 'visible' && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
+            const overX = boxes.clips(p, 'X') && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
+            const overY = boxes.clips(p, 'Y') && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
             if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
           }
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
           const off = x + r.width <= 0 || y + r.height <= 0 || x >= page.scrollWidth || y >= page.scrollHeight;
           return { x, y, width: r.width, height: r.height, cut, off };
-        }));
+        }, HIDDEN));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
@@ -530,7 +607,7 @@ async function shoot(o) {
     const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
     for (const width of widths) {
       // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
-      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
+      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS in `capture`;
       // a gutter makes a 393 capture render at 383.)
       const mobile = width < 768;
       const ctx = await browser.newContext({
@@ -541,6 +618,7 @@ async function shoot(o) {
         reducedMotion: 'reduce',
       });
       const page = await ctx.newPage();
+      await page.addInitScript(addBoxes);
       const shot = { width, status: null, warnings: [] };
       meta.shots.push(shot);
       // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.

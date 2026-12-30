@@ -19,7 +19,7 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright and its Chromium; check both at once, from the helper's folder so that the repo's own
+Playwright 1.51 or later and its Chromium (it stops on an older one: install as below). Check both at once, from the helper's folder so that the repo's own
 copy doesn't hide a missing one:
 `(cd <skill>/scripts && node -e "require('playwright').chromium.launch().then((b) => b.close())")`.
 Node finds a global install only through `NODE_PATH`, so if that fails, put
@@ -55,7 +55,7 @@ A state is a section of its own, named `<section>-<state>` (`cart-open`) in both
 same names.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
-context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
+context are payload. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
 `SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
 hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
@@ -96,7 +96,8 @@ Then make the pair:
   Take copy from design context, not layer names, which go stale. At the top, record the file
   key, each frame's node id and width, and the file's `last_touched_at`. That comes from
   `GET /v1/files/<key>/meta` (same header; the full file endpoint returns 403 on export-locked
-  files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
+  files); write `unknown` without a token. Read it *before* exporting anything: if someone
+  edits the file meanwhile, the next run then redoes the pair instead of trusting it. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers).
@@ -140,10 +141,12 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   decides what the shot is worth:
   - **Invalid.** Fix the cause and recapture: the wrong store or theme; no `Shopify.shop`; an HTTP error (except a 404
     when the 404 page is the design); the password page, a redirect or a dropped parameter; a page
-    that reloaded mid-capture; nothing captured; an element clipped, cut off or off the page; content still loading,
+    that reloaded mid-capture; nothing captured, unless the section is missing, hidden or 0px (next); an element clipped, cut off or off the page; content still loading,
     unless the request the warning names isn't the section's.
-  - **Recapture once.** A blank, empty or 0px element, or an image that didn't load. The same again
-    means the page really renders that way: triage it as a delta.
+  - **Recapture once.** A missing, hidden, blank, empty or 0px section, or an image that didn't load.
+    For a missing one, check the selector against the page's HTML first. The same again means the page
+    really renders that way: triage it as a delta. An app block nobody has placed isn't one: see
+    [Servers](#servers).
   - **A caveat.** Anything else. The shot stands, and the warning says what not to trust in it.
 - The viewport is 900px tall unless you pass `--height`. A section sized by the viewport (a drawer, a
   modal, a full-height hero) needs its frame's height, or it measures wrong with correct CSS. A run
@@ -191,6 +194,8 @@ numbers.
     >1 point on opacity; any difference in font family or weight, colour, border style, shadow or case.
   - A row's `opacity` is the element's own times its ancestors': set it against the layer opacity in
     `SPEC.md`, and a colour's `/75%` against the fill's.
+  - A row with `scale` is drawn that much larger or smaller (`[x, y]` if they differ). Its `box` already
+    includes it; multiply the row's other lengths by it before comparing.
   - A fill, border or shadow missing from an element's own row may be on its `::before` or `::after` row.
 - Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
   Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
@@ -199,7 +204,9 @@ numbers.
 **4. Triage** every delta as **real**, **artifact** (see the
 [checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
 
-- Every hot band must map to a delta, a trivial difference or a named artifact. If a band is unexplained,
+- Every hot band, and a `heightDelta` past ±1px, must map to a delta, a trivial difference or a named
+  artifact. Extra white at the bottom of either image makes no band, because the shorter one is padded
+  with white: `heightDelta` is the only sign of it. If a band is unexplained,
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
   Two examples: an overlay with `pointer-events: none` paints a colour that computed styles
