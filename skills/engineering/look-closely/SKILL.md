@@ -216,10 +216,15 @@ numbers.
 
 - Make the smallest change, written the way the repo writes it (follow its CLAUDE.md or AGENTS.md).
 - You may hand mechanical CSS edits to an implementation-tier agent.
-- Before recapturing, prove the change is being served: the dev server's log shows the sync
-  with no upload error, and the served HTML or CSS contains the new rule. You need both: a
-  capture that races the sync shows the old version, and the local server can show a file the store
-  rejected.
+- Before recapturing, prove the change is being served:
+  - **A dev server whose log you can read:** the log shows the sync with no upload error, and the
+    served HTML or CSS contains the new rule. You need both: a capture that races the sync shows the
+    old version, and the local server can show a file the store rejected.
+  - **A dev server in the user's own terminal:** find the rule on the local server, and on the
+    storefront with `?preview_theme_id=<id>`, which shows what the store has. If the store is
+    password-protected, ask the user for the log; unattended, report the upload as unconfirmed.
+  - **A theme preview:** the push finished without errors, and the served CSS contains the rule.
+  - **Supplied screenshots:** only ones taken after the change was live on that page count.
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
