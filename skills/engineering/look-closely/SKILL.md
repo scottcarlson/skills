@@ -353,7 +353,7 @@ Write it to `<ws>/REPORT.md` as well as returning it, so the triaged result outl
 
 One table per section with columns: breakpoint | delta | severity | outcome. The outcome
 is one of: fixed in round N, remaining (design call / stuck / out of scope / not attempted: round
-cap or preview), or artifact.
+cap, preview or supplied screenshots), or artifact.
 Below the tables:
 - rounds used;
 - sections visually unverified, and why;
