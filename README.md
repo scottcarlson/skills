@@ -1,6 +1,6 @@
 # 🛠️ Scott Carlson's Skills
 
-Ten Claude Code skills for getting real work through a delivery pipeline — by hand or overnight —
+Claude Code skills for getting real work through a delivery pipeline — by hand or overnight —
 without wrecking the context window on the way.
 
 They're **connective tissue around [Matt Pocock's skills](https://github.com/mattpocock/skills)**,
