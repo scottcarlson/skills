@@ -64,8 +64,7 @@ async function resolveOrigin(url) {
 }
 
 // Runs in the page: visible elements under root, with the values a design spec states.
-function measure(rootSel) {
-  const root = (rootSel && [...document.querySelectorAll(rootSel)].find((e) => e.offsetParent || e.getClientRects().length)) || document.body;
+function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
   const out = [];
@@ -166,7 +165,7 @@ async function shoot(o) {
         if (o.selector) await target.scrollIntoViewIfNeeded();
         await page.waitForTimeout(o.selector ? 1500 : 1000);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const rows = await page.evaluate(measure, o.selector || null);
+        const rows = await target.evaluate(measure);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         const before = await target.evaluate(rails);
