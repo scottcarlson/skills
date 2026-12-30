@@ -188,10 +188,12 @@ async function shoot(o) {
       });
       const page = await ctx.newPage();
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
+      const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
-      await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
+      await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
       // Infinite scroll grows as we go, so stop after 60 steps (about 12s, 43,000px at the default height).
       const endless = await page.evaluate(async () => {
