@@ -237,6 +237,7 @@ function measure(root) {
   const boxed = (el) => { while (getComputedStyle(el).display === 'contents') el = el.parentElement; return el; };
   const boxes = window.__lookCloselyBoxes;
   const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
+  let filled = false; // whether anything inside root can be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
@@ -255,6 +256,7 @@ function measure(root) {
     if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || (contents && cs.visibility !== 'visible') || !boxed(el).checkVisibility({ opacityProperty: true, visibilityProperty: !contents })) continue;
+    if (el !== root) filled = true;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
@@ -328,7 +330,7 @@ function measure(root) {
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m, ...pseudos);
   }
-  return { rows: out, fonts: [...fonts], outside: [...outside] };
+  return { rows: out, fonts: [...fonts], outside: [...outside], filled };
 }
 
 // What hide() in the capture marks: things its inline styles can't reach.
@@ -566,14 +568,15 @@ async function shoot(o) {
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const { rows, fonts, outside } = await target.evaluate(measure);
+        const { rows, fonts, outside, filled } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
-        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && ![...t.querySelectorAll('*')].some((e) => {
-          const r = e.getBoundingClientRect();
-          return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-        }));
+        // A 1x1 child is a label for screen readers, on an icon button say: not content that failed to show.
+        const hollow = !filled && (await target.evaluate((t) => ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && [...t.querySelectorAll('*')].some((e) => {
+          const { width, height } = e.getBoundingClientRect();
+          return !(width && height && width <= 1 && height <= 1);
+        })));
         // An app block with nothing to show can leave only a padded wrapper, with no children to look at.
         const bare = rows.length === 1 && !['bg', 'image', 'border', 'outline', 'shadow'].some((k) => k in rows[0]) &&
           (await target.evaluate((t) => !t.childElementCount && !t.shadowRoot && !t.textContent.trim() && !/^(img|svg|picture|video|canvas|iframe|embed|object|input|select|textarea|button)$/i.test(t.tagName)));
