@@ -54,7 +54,7 @@ and call the Figma MCP as its own server instructions direct. Each frame's width
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
-- **403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
+- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
   to the node's native long edge. Or fetch the asset URLs from `get_design_context` with
   `curl`. If you end up with only an inline image, the reader uses it directly. Diff and
   tiles are then skipped for that frame; say so in the report.
