@@ -105,16 +105,21 @@ function measure(root) {
   const fonts = new Set();
   const x = document.createElement('canvas').getContext('2d');
   const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
-  // Notes a font the JSON is about to name but the browser can't paint, so the text shows a fallback.
-  const checkFont = (cs) => {
+  // Notes a font the JSON is about to name that isn't what painted the text.
+  const checkFont = (cs, text) => {
     const bare = (f) => f.replace(/"/g, '').toLowerCase();
     const first = cs.fontFamily.split(',')[0];
     if (generic.test(first)) return;
+    const name = first.replace(/"/g, '');
     const faces = [...document.fonts].filter((f) => bare(f.family) === bare(first));
-    const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
-    // Not installed: naming it changes nothing in front of either generic font.
-    const absent = !faces.some((f) => f.status === 'loaded') && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g));
-    if (absent || faces.some((f) => f.status === 'error')) fonts.add(first.replace(/"/g, ''));
+    const loaded = faces.filter((f) => f.status === 'loaded');
+    // Letters and digits as painted: an arrow or a star comes from a fallback in the design too.
+    const cased = { uppercase: 'toUpperCase', lowercase: 'toLowerCase' }[cs.textTransform];
+    const chars = [...new Set(cased ? text[cased]() : text)].filter((c) => /[\p{L}\p{N}]/u.test(c)).join('');
+    const width = (behind) => ((x.font = `${cs.fontStyle} ${cs.fontWeight} 72px ${first}, ${behind}`), x.measureText(chars).width);
+    if (faces.length && !loaded.length) fonts.add(`${name} (failed to load)`);
+    // If it paints every character, the font behind it makes no difference to the width.
+    else if (width('monospace') !== width('serif')) fonts.add(loaded.length ? `${name} (didn't paint "${text.slice(0, 20)}")` : `${name} (not installed)`);
   };
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
@@ -147,7 +152,7 @@ function measure(root) {
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
     };
     if (ownText || field) {
-      if (ownText) checkFont(cs);
+      if (ownText) checkFont(cs, ownText);
       m.text = ownText.slice(0, 40);
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
@@ -359,7 +364,7 @@ async function shoot(o) {
         if (shadowed.length) shot.warnings.push(`content inside a shadow root is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
         if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
-        if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
+        if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
