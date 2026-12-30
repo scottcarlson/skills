@@ -280,6 +280,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
 | Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
+| Animation missing, or a desktop variant at a phone width | every capture asks for reduced motion and sends a desktop user agent | a `prefers-reduced-motion` rule or a user-agent check in the theme |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
 
 **Out of scope unless asked:** copy, prices and product data, image content, and the
