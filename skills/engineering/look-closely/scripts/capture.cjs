@@ -186,6 +186,20 @@ async function fontsReady() {
   return Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]);
 }
 
+// Runs in the page: waits up to 5s for each image under root, and returns the ones that never painted.
+async function missingImages(root) {
+  const seen = (i) => i.checkVisibility({ visibilityProperty: true }) && // not opacity: themes fade images in on load
+    (i.currentSrc || i.src);
+  const imgs = [root, ...root.querySelectorAll('img')].filter((i) => i.tagName === 'IMG' && seen(i));
+  await Promise.all(imgs.filter((i) => !i.complete).map((i) => new Promise((r) => {
+    i.addEventListener('load', r);
+    i.addEventListener('error', r);
+    setTimeout(r, 5000);
+    i.loading = 'eager';
+  })));
+  return imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => (i.currentSrc || i.src).split('/').pop().split('?')[0].slice(0, 60));
+}
+
 async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
@@ -276,6 +290,8 @@ async function shoot(o) {
       else {
         await page.waitForTimeout(o.selector ? 1500 : 1000);
         await page.evaluate(fontsReady); // the wait can bring in more text
+        const missing = await target.evaluate(missingImages);
+        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
