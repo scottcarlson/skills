@@ -414,9 +414,10 @@ async function compose(o) {
         widthRatio: +(b.naturalWidth / a.naturalWidth).toFixed(3),
         widthDelta: b.naturalWidth - a.naturalWidth,
         heightDelta: b.naturalHeight - a.naturalHeight,
+        // One or two rows are usually antialiasing, unless much of the width differs: that's a divider.
         bands: bands
-          .filter(([s, e]) => e - s >= 2)
-          .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) })),
+          .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) }))
+          .filter(({ y: [s, e], share }) => e - s >= 2 || share >= 0.2),
       };
     }, tile);
     const write = (file, data) => (fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64')), file);
