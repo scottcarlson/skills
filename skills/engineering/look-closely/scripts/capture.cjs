@@ -271,6 +271,11 @@ function measure(root) {
   return { rows: out, fonts: [...fonts] };
 }
 
+// What hide() in the capture marks: things its inline styles can't reach.
+const HIDDEN =
+  '[data-look-closely-hidden]::backdrop{display:none!important}' +
+  '[data-look-closely-no-before]::before,[data-look-closely-no-after]::after{opacity:0!important;transition:none!important}';
+
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
   return [root, ...root.querySelectorAll('*')]
@@ -400,7 +405,7 @@ async function shoot(o) {
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;caret-color:transparent!important}' +
-        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
+        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}' + HIDDEN;
       // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
       if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
@@ -501,25 +506,32 @@ async function shoot(o) {
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
-        const clip = o.selector && (await target.evaluate((t) => {
+        const clip = o.selector && (await target.evaluate((t, css) => {
           // contains() stops at a shadow root, and the target can be inside one, or slotted into one.
           const up = (n) => n.assignedSlot || n.parentNode || n.host;
           const within = (a, b) => { for (let n = b; n; n = up(n)) if (n === a) return true; return false; };
           const hide = (root) => {
+            const mark = (el, name) => {
+              el.setAttribute(`data-look-closely-${name}`, '');
+              // The page's own CSS doesn't reach into a shadow root.
+              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: css }));
+            };
             for (const el of root.querySelectorAll('*')) {
               if (within(t, el)) continue;
               if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one, and so can the target
+              for (const which of ['before', 'after']) { // a scrim is often one, on <body> or a wrapper of the target
+                const ps = getComputedStyle(el, `::${which}`);
+                if (/^(fixed|sticky)$/.test(ps.position) && !/^(none|normal)$/.test(ps.content)) mark(el, `no-${which}`);
+              }
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
               // Opacity, because a child can undo visibility. The transition: a shadow root's own CSS would fade it out slowly.
               if (pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
               if (!el.matches(':modal, :popover-open')) continue;
-              el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
-              // The page's own CSS doesn't reach into a shadow root.
-              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: '[data-look-closely-hidden]::backdrop{display:none!important}' }));
+              mark(el, 'hidden'); // its ::backdrop ignores the opacity
             }
           };
-          hide(document.body);
+          hide(document);
           const r = t.getBoundingClientRect();
           // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
           let cut;
@@ -535,7 +547,7 @@ async function shoot(o) {
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
           const off = x + r.width <= 0 || y + r.height <= 0 || x >= page.scrollWidth || y >= page.scrollHeight;
           return { x, y, width: r.width, height: r.height, cut, off };
-        }));
+        }, HIDDEN));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
