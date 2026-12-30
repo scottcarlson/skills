@@ -81,6 +81,16 @@ parity. That matches the original guidance: bail when stuck, ask, and don't loop
 Overnight runs (`/good-night-have-fun`) and other skills need to call
 it. A user-invoked skill can't be called by another skill.
 
+## Constraints it obeys
+
+**It never waits for an answer when unattended.** An overnight caller has nobody to ask, so
+questions go in the report.
+
+**It never creates a theme or submits a form on its own.** Both change a store other people use.
+
+**Bulk stays out of the main session.** Subagents read the frames, captures and tiles, and
+return text.
+
 ## When not to use it
 
 - The page isn't a Shopify storefront. The capture script looks for `Shopify.shop` and warns on
@@ -88,3 +98,9 @@ it. A user-invoked skill can't be called by another skill.
 - There is no hi-fi design. Use plain screenshots for a sanity check.
 - The work is behaviour, not appearance.
 - The design is low-fi or a wireframe, where pixel deltas are noise.
+
+## Neighbours
+
+Runs once a front-end slice has a page to look at, before `pr-description` takes its
+screenshots. `jira-intake` pulls the design context for planning; this checks the result against
+the same frames.
