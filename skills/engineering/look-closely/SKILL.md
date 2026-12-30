@@ -203,7 +203,9 @@ numbers.
 **4. Triage** every delta as **real**, **artifact** (see the
 [checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
 
-- Every hot band must map to a delta, a trivial difference or a named artifact. If a band is unexplained,
+- Every hot band, and a `heightDelta` past ±1px, must map to a delta, a trivial difference or a named
+  artifact. Extra white at the bottom of either image makes no band, because the shorter one is padded
+  with white: `heightDelta` is the only sign of it. If a band is unexplained,
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
   Two examples: an overlay with `pointer-events: none` paints a colour that computed styles
