@@ -458,7 +458,8 @@ async function shoot(o) {
               if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one, and so can the target
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
-              if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
+              // Opacity, because a child can undo visibility. The transition: a shadow root's own CSS would fade it out slowly.
+              if (pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
               if (!el.matches(':modal, :popover-open')) continue;
               el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
               // The page's own CSS doesn't reach into a shadow root.
