@@ -168,7 +168,8 @@ function unpainted(root) {
   const loaded = new Set(faces.filter((f) => f.status === 'loaded').map((f) => bare(f.family)));
   const out = new Set(faces.filter((f) => f.status === 'error').map((f) => bare(f.family)));
   for (const el of [root, ...root.querySelectorAll('*')]) {
-    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    // Not a <style> or a display:none twin: its font may never have been asked for, and that's no failure.
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) || !el.checkVisibility({ visibilityProperty: true })) continue;
     const first = getComputedStyle(el).fontFamily.split(',')[0];
     // Not installed: naming it changes nothing in front of either generic font.
     if (!generic.test(first) && !loaded.has(bare(first)) && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g))) out.add(bare(first));
