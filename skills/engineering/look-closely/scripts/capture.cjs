@@ -225,7 +225,7 @@ function measure(root) {
     if (ownText || field) {
       let color = hex(hinted ? hint.color : cs.color);
       if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
-      Object.assign(m, type(cs, ownText, color));
+      Object.assign(m, type(hinted ? hint : cs, ownText, color));
     }
     Object.assign(m, dim(opacity), painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
