@@ -100,6 +100,11 @@ async function resolveOrigin(url) {
 function addBoxes() {
   const flat = /^(contents|inline)$/; // no box of its own
   window.__lookCloselyBoxes = {
+    // The element around this one as drawn: past a shadow root, and through the slot it's shown in.
+    parent(n) {
+      do n = n.assignedSlot || n.parentNode || n.host; while (n && n.nodeType !== 1);
+      return n;
+    },
     // The parent, or for an absolute or fixed element its containing block. That can be an ancestor with a transform or
     // containment (forcePaint adds some), positioned or not. null is the page or the viewport.
     container(el, up = (n) => n.parentElement) {
@@ -272,7 +277,7 @@ function measure(root) {
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
     let drawn = new DOMMatrix();
-    for (let n = el; n instanceof Element; n = n.parentElement) {
+    for (let n = el; n; n = boxes.parent(n)) {
       const ns = getComputedStyle(n);
       opacity *= ns.opacity;
       if (/^(contents|inline)$/.test(ns.display)) continue; // transforms don't apply
@@ -352,7 +357,7 @@ function rails(root) {
 function forcePaint(root) {
   // Ancestors too: a click can scroll the target off screen, and an `auto` box around it then stops painting it.
   const around = [];
-  for (let n = root.parentElement; n; n = n.parentElement) around.push(n);
+  for (let n = root; (n = window.__lookCloselyBoxes.parent(n)); ) around.push(n);
   for (const el of [...around, root, ...root.querySelectorAll('*')]) {
     const { contentVisibility, contain } = getComputedStyle(el);
     if (contentVisibility !== 'auto') continue;
@@ -624,8 +629,7 @@ async function shoot(o) {
           // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
           let cut;
           const boxes = window.__lookCloselyBoxes;
-          const parent = (n) => { do n = up(n); while (n && n.nodeType !== 1); return n; }; // past a shadow root
-          for (let p = boxes.container(t, parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, parent)) {
+          for (let p = boxes.container(t, boxes.parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, boxes.parent)) {
             const b = boxes.inside(p);
             const overX = boxes.clips(p, 'X') && (r.left < b.left - 1 || r.right > b.right + 1);
             const overY = boxes.clips(p, 'Y') && (r.top < b.top - 1 || r.bottom > b.bottom + 1);
