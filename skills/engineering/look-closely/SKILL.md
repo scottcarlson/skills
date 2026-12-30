@@ -160,7 +160,7 @@ numbers.
   channels override it.
 - When a capture contradicts what the user sees in a real browser, suspect the capture first.
 
-**Severity:**
+**Severity**, which you give each real delta (readers don't):
 - **Major** means visible at arm's length: a missing or extra element, wrong colour or font
   family, broken layout, the wrong breakpoint mode (e.g. desktop nav where Figma shows a
   hamburger), or ≥8px off.
@@ -214,8 +214,7 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 > **Hot bands** per width (y-ranges in image px): `<w>: <bands>`, one line
 > per width. Explain every band.
 >
-> Output a table with columns: width | region | element | Figma | render | severity
-> (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
+> Output a table with columns: width | region | element | Figma | render | confidence. Estimate px from the tiles. Don't edit anything and
 > don't propose code.
 
 **Once its table is back**, send the same reader last round's open deltas and have it mark each
