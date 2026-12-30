@@ -112,7 +112,7 @@ mid-session, after you've spent the context.
 | Figma MCP | `jira-intake`, `pr-description`, `look-closely` | design context skipped; the first two still work, `look-closely` needs PNGs exported with a Figma token or by hand, and skips its spec-value check |
 | `FIGMA_API_TOKEN` (optional) | `look-closely` | reference PNGs come from the Figma MCP, or by hand |
 | Shopify CLI | `look-closely` | can't start a dev server; a running one or a theme preview URL still works |
-| Playwright (Node, `require`-able), with its Chromium | `look-closely` | it installs its own copy in the workspace; if that fails, it can only read screenshots you supply by eye |
+| Playwright 1.51 or later (Node, `require`-able), with its Chromium | `look-closely` | it installs its own copy in the workspace; if that fails, it can only read screenshots you supply by eye |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | those can't run |
 | Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` won't start (its change review needs Codex) |
 | Gemini via `agy` | `codebase-review`; optional elsewhere | `codebase-review` can't run (no independent review) |

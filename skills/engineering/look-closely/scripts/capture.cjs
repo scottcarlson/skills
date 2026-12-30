@@ -21,6 +21,11 @@ const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
 
+// Older ones ignore .filter({ visible }) without an error, and shoot a hidden twin of the section.
+const { version } = require('playwright/package.json');
+const [major, minor] = version.split('.').map(Number);
+if (major === 1 && minor < 51) (console.error(`Playwright ${version} is too old: look-closely needs 1.51 or later`), process.exit(1));
+
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
