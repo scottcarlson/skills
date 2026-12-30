@@ -86,7 +86,7 @@ skill can't be called by another skill.
 **It never waits for an answer when unattended.** An overnight caller has nobody to ask, so
 questions go in the report.
 
-**It never creates a theme or submits a form on its own.** Both change a store other people use.
+**It never creates a theme on its own, and never submits a form on a store with live data.** Both change a store other people use.
 
 **Bulk stays out of the main session.** Subagents read the frames, captures and tiles, and
 return text.

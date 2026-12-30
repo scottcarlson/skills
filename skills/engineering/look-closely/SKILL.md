@@ -22,7 +22,9 @@ A delta any one channel finds is real until it is triaged.
 Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo.
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
+install fails there is no capture and no compose: have the reader compare screenshots the user
+supplies by eye, and mark every other section visually unverified.
 
 ## 0. Set up once
 
@@ -47,7 +49,7 @@ user may be on a host that can't open it.
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
 `SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
-hasn't moved. Redo both if either differs. If you can't check, reuse both and report their freshness as unverified. A planning session can run this
+hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
@@ -116,7 +118,8 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   with that width alone; a missing trigger fails the whole run.
 - Previews and dev servers use the store's real backend. If the store has live data, trigger
   only states that change nothing there (open, hover, expand). For anything that submits, use
-  a dev store or supplied screenshots.
+  a dev store or supplied screenshots, and shoot the page plain first: a state shot prints
+  `shop` and `theme` only after its clicks have run.
 
 **2. Compose** each pair:
 
@@ -143,10 +146,13 @@ numbers.
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes, spacing, radius and border width; >0.2px on tracking; any
-  difference in font family or weight, colour, border style, shadow or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  value. Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking; any
+  difference in font family or weight, colour, border style, shadow or case. A row's `opacity` is
+  the element's own times its ancestors': set it against the Figma layer's opacity, or the `/75%` on its fill. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
-- Subagents return text. You write `round-N/DELTAS.md` with the union of both.
+- Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
+  Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
+  exact values stay in full. You write `round-N/DELTAS.md` with the union of both.
 
 **4. Triage** every delta as **real**, **artifact** (see the
 [checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
@@ -185,7 +191,7 @@ numbers.
 
 **Stuck:** a delta that survives two fix attempts stays in the report with what was tried,
 and you stop working on it. Ask the user if it blocks the others. Never loop past the cap.
-"Close" means every remaining delta is listed with a reason. It does not mean pixel parity.
+"Close" means every remaining major or minor delta is listed with a reason. It does not mean pixel parity.
 
 ## Reader brief
 
@@ -246,7 +252,9 @@ for the list. If your harness can't continue a subagent, give a second one the l
 - `app dev` prints a theme app extension preview URL (default port 9293;
   `--theme-app-extension-port` changes it). It proxies the dev store's storefront with your
   local blocks and assets. Capture that URL like a theme dev URL.
-- The host theme is set by `--theme`; otherwise it is the dev store's live theme.
+- The host theme is set by `--theme`. Without it the CLI finds or creates an unpublished host
+  theme of its own, not the live theme: pass `--theme <id>`, and ask before starting `app dev`
+  without one.
 - Dev stores are password-protected. Start `app dev` with `--store-password <pw>`, or it may
   stop to ask; its local server then signs in for you.
 - **An app block renders only where it has been added to a template on that host theme.**
@@ -272,6 +280,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
 | Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
+| Animation missing, or a desktop variant at a phone width | every capture asks for reduced motion and sends a desktop user agent | a `prefers-reduced-motion` rule or a user-agent check in the theme |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
 
 **Out of scope unless asked:** copy, prices and product data, image content, and the
