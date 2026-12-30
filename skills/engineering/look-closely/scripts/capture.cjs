@@ -117,9 +117,9 @@ function measure(root) {
   return out;
 }
 
-// Runs in the page: where each carousel under root sits, whether it moves by scroll or by transform.
+// Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
-  return [...root.querySelectorAll('*')]
+  return [root, ...root.querySelectorAll('*')]
     .filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible')
     .map((e) => [e.scrollLeft, e.firstElementChild?.getBoundingClientRect().left].map(Math.round))
     .join();
