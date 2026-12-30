@@ -150,7 +150,9 @@ numbers.
   difference in font family or weight, colour, border style, shadow or case. A row's `opacity` is
   the element's own times its ancestors': set it against the Figma layer's opacity, or the `/75%` on its fill. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
-- Subagents return text. You write `round-N/DELTAS.md` with the union of both.
+- Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
+  Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
+  exact values stay in full. You write `round-N/DELTAS.md` with the union of both.
 
 **4. Triage** every delta as **real**, **artifact** (see the
 [checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
