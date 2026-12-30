@@ -200,12 +200,22 @@ function measure(root) {
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
   const windows = new Map();
+  const texts = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim());
+  // `contents` leaves an element no box, but text directly in it is painted.
+  const textBox = (el) => {
+    const range = document.createRange();
+    const own = texts(el);
+    if (own.length) (range.setStartBefore(own[0]), range.setEndAfter(own.at(-1)));
+    return range.getBoundingClientRect();
+  };
+  const boxed = (el) => { while (getComputedStyle(el).display === 'contents') el = el.parentElement; return el; };
   const boxes = window.__lookCloselyBoxes;
   const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
-    const r = el.getBoundingClientRect();
+    const contents = cs.display === 'contents';
+    const r = contents ? textBox(el) : el.getBoundingClientRect();
     const [left, top, right, bottom] = windows.get(boxes.container(el)) ?? [-Infinity, -Infinity, Infinity, Infinity];
     const clips = (axis) => el !== document.body && boxes.clips(el, axis); // the page's own overflow belongs to the viewport
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
@@ -218,16 +228,16 @@ function measure(root) {
     windows.set(el, inner);
     if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
-    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || (contents && cs.visibility !== 'visible') || !boxed(el).checkVisibility({ opacityProperty: true, visibilityProperty: !contents })) continue;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
     // A floating label hides the placeholder and shows its own text instead.
     const hint = field && !el.value && el.placeholder && getComputedStyle(el, '::placeholder');
     const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
-    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : texts(el).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
-    const painted = paint(cs);
+    const painted = contents ? {} : paint(cs);
     // A transparent wrapper still carries the design's gap, padding and margins, which can be negative.
     const spaced = ['rowGap', 'columnGap', ...['Top', 'Right', 'Bottom', 'Left'].flatMap((s) => [`padding${s}`, `margin${s}`])].some((k) => px(cs[k])); // NaN for a `normal` gap
     const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
@@ -268,7 +278,12 @@ function measure(root) {
       if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
       Object.assign(m, type(hinted ? hint : cs, ownText, color));
     }
-    Object.assign(m, dim(opacity), painted, round(cs));
+    Object.assign(m, dim(opacity));
+    if (contents) { // its padding, margin and radius aren't painted
+      out.push(m, ...pseudos);
+      continue;
+    }
+    Object.assign(m, painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
     const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
@@ -510,7 +525,7 @@ async function shoot(o) {
           .filter((e) => (e.shadowRoot?.childElementCount || (e.tagName === 'IFRAME' && e.clientWidth > 1 && e.clientHeight > 1)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
           .map((e) => e.tagName.toLowerCase()))]);
         if (shadowed.length) shot.warnings.push(`content inside a shadow root or iframe is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
-        if (hollow || bare) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
+        if ((hollow && !rows.slice(1).some((r) => r.text)) || bare) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
         if (outside.length) shot.warnings.push(`outside the target's box, so in the JSON but not in the PNG: ${outside.slice(0, 5).join(', ')}. If the design shows it, shoot it with a --selector of its own`);
