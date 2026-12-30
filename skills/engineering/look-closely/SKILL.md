@@ -164,10 +164,10 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
-- a round finds no major or minor deltas at any breakpoint;
+- a round leaves nothing to fix: no real major or minor delta at any breakpoint that isn't
+  already stuck;
 - round 5's compare is done. Never fix after the last compare, because that fix would go
-  unverified;
-- a round fixed nothing and found nothing new.
+  unverified.
 
 **Stuck:** a delta that survives two fix attempts stays in the report with what was tried,
 and you stop working on it. Ask the user if it blocks the others. Never loop past the cap.
@@ -275,7 +275,8 @@ text, stray layers) go in the report as notes for the designer.
 Write it to `<ws>/REPORT.md` as well as returning it, so the triaged result outlives the chat.
 
 One table per section with columns: breakpoint | delta | severity | outcome. The outcome
-is one of: fixed in round N, remaining (design call / stuck / out of scope), or artifact.
+is one of: fixed in round N, remaining (design call / stuck / out of scope / not attempted: round
+cap or preview), or artifact.
 Below the tables:
 - rounds used;
 - sections visually unverified, and why;
