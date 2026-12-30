@@ -26,8 +26,9 @@ There's a trap it exists to avoid: several of those skills are user-invoked, so 
 the skill list even when correctly installed**. Checking the list rather than the filesystem reports
 them missing when they're present.
 
-**The subagent definitions.** `jira-intake` dispatches to `exhaustive-reasoner`. Without a definition,
-that's a failed dispatch. And `exhaustive-reasoner` ships as `model: fable` — on a plan without Fable
+**The subagent definitions.** `jira-intake` and `look-closely` dispatch to `exhaustive-reasoner`.
+Without a definition, that's a failed dispatch in `jira-intake`, and `look-closely` falls back to the
+strongest model it can use. And `exhaustive-reasoner` ships as `model: fable` — on a plan without Fable
 it's *worse* than missing, because it fails mid-run rather than at setup. Hence the explicit check and
 the offered rewrite to `model: opus`.
 

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Look Closely"
+  short_description: "Capture, diff and fix a Shopify dev render against Figma, up to 5 rounds"
+policy:
+  allow_implicit_invocation: true

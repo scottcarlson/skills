@@ -13,6 +13,18 @@ posted. Threads started by human reviewers are never resolved.
 
 - `pr-review` — replies to and then resolves each Copilot thread; a thread stays open if its reply failed or its fix couldn't be pushed
 
+## 2026-12-08
+
+Added `look-closely`: visual QA of a running Shopify dev render against hi-fi Figma frames. Works for
+`shopify theme dev` and for theme app extension blocks under `shopify app dev`. Each round captures
+every section at the Figma frame widths, then diffs three ways: a pixel overlay with hot bands, a fresh
+image reader on a fixed checklist, and computed styles checked against Figma spec values. It fixes, then
+recaptures, for up to 5 compare rounds. A bundled `scripts/capture.cjs` handles the capture traps that
+past runs kept relearning.
+
+- `look-closely` — new; model-invocable, so overnight runs and other skills can call it, and it never stops to ask when unattended
+- `setup-scott-carlson-skills` — prerequisite table lists Playwright, the Shopify CLI, `FIGMA_API_TOKEN` and `look-closely`'s use of the Figma MCP
+
 ## 2026-12-03
 
 Added `spring-cleaning`: an audit of everything agents are told about a repo — Claude auto-memories

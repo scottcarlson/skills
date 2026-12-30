@@ -1,6 +1,6 @@
 # 🛠️ Scott Carlson's Skills
 
-Ten Claude Code skills for getting real work through a delivery pipeline — by hand or overnight —
+Claude Code skills for getting real work through a delivery pipeline — by hand or overnight —
 without wrecking the context window on the way.
 
 They're **connective tissue around [Matt Pocock's skills](https://github.com/mattpocock/skills)**,
@@ -96,7 +96,7 @@ Pick skills and agents from the prompts, then run once:
 ```
 
 **Not optional.** It verifies Matt Pocock's skills are installed, installs the subagents
-`jira-intake` dispatches to, adds the standing context policy to your `CLAUDE.md` (diff shown first),
+`jira-intake` and `look-closely` dispatch to, adds the standing context policy to your `CLAUDE.md` (diff shown first),
 and keeps ticket payloads out of git. Skip it and the pipeline dead-ends at its first handoff,
 mid-session, after you've spent the context.
 
@@ -109,7 +109,10 @@ mid-session, after you've spent the context.
 | --- | --- | --- |
 | [`mattpocock/skills`](https://github.com/mattpocock/skills) | everything | `grill-for-refinement` breaks; pipeline dead-ends at planning and implementation |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for `spring-cleaning` | those two can't run; `spring-cleaning` leaves JIRA refs unchecked |
-| Figma MCP | `jira-intake`, `pr-description` | design context skipped; both still work |
+| Figma MCP | `jira-intake`, `pr-description`, `look-closely` | design context skipped; the first two still work, `look-closely` needs PNGs exported with a Figma token or by hand, and skips its spec-value check |
+| `FIGMA_API_TOKEN` (optional) | `look-closely` | reference PNGs come from the Figma MCP, or by hand |
+| Shopify CLI | `look-closely` | can't start a dev server; a running one or a theme preview URL still works |
+| Playwright 1.51 or later (Node, `require`-able), with its Chromium | `look-closely` | it installs its own copy in the workspace; if that fails, it can only read screenshots you supply by eye |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | those can't run |
 | Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` won't start (its change review needs Codex) |
 | Gemini via `agy` | `codebase-review`; optional elsewhere | `codebase-review` can't run (no independent review) |
@@ -130,6 +133,7 @@ when *not* to use it. Read the `WHY.md` first if you're deciding whether you wan
 | 📏 **`pre-implement`** | Names the model and effort for one slice, from that slice alone. If it can't be sized from its own text, that's the finding. | [why](./skills/engineering/pre-implement/WHY.md) |
 | 🔍 **`grill-for-refinement`** | Sharpens one ticket to refinement-ready. Drafts a comment; posts on your confirmation. | [why](./skills/engineering/grill-for-refinement/WHY.md) |
 | 📝 **`pr-description`** | Writes or rewrites a scannable description for an existing PR. | [why](./skills/engineering/pr-description/WHY.md) |
+| 🔬 **`look-closely`** | Visual QA against hi-fi Figma: captures the running `shopify theme dev` / `app dev` render, diffs it three ways (pixels, eyes, numbers), fixes, recaptures. Up to 5 rounds. | [why](./skills/engineering/look-closely/WHY.md) |
 | 👀 **`pr-review`** | Reviews a PR, folds in Copilot's findings, has Codex peer-review them, then opens a follow-up PR with fixes. | [why](./skills/engineering/pr-review/WHY.md) |
 | 🔭 **`codebase-review`** | Whole-repo review: you and Gemini Neon review the full codebase blind, Fable adjudicates disagreements, Codex reviews the fixes, then one PR. | [why](./skills/engineering/codebase-review/WHY.md) |
 | 🧹 **`spring-cleaning`** | Audits memories and agentic docs for stale, conflicting, and misplaced content, plus the open items and reminders they track. Two blind audits, an adjudicator, your decisions, then one PR. | [why](./skills/engineering/spring-cleaning/WHY.md) |
