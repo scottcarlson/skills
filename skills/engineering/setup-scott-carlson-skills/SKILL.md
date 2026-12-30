@@ -93,8 +93,8 @@ skills stop working and which degrade:
   spec-value check.
 - **No Shopify CLI** → `look-closely` can't start a dev server; a running one or a theme preview URL
   still works.
-- **No Playwright** → `look-closely` can't capture or diff; it can only read screenshots you supply
-  by eye.
+- **No Playwright** → `look-closely` installs its own copy in each workspace. If that fails, it can
+  only read screenshots you supply by eye.
 - **No `gh`** → the two PR skills, `codebase-review`, and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
 - **No Codex** → `codebase-review` won't start (its change review needs Codex); `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
 - **No Gemini (`agy`)** → `codebase-review` cannot run; `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional for everything except `codebase-review`.
