@@ -428,7 +428,6 @@ async function shoot(o) {
         if (!(await stayed(page))) return;
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
-      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
       let missing;
@@ -443,19 +442,23 @@ async function shoot(o) {
           for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); // for those scripts to run
         });
         await finish();
+        await quiet(5); // scrolling to the target, or a transition's end, can fetch what goes in it
         missing = await target.evaluate(missingImages);
         await finish(); // an image that has just loaded may be fading in
         // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
         return page.evaluate(fontsReady);
       };
-      if (!(await target.count())) {
+      const found = await target.count();
+      const boxless = found && (await target.evaluate((t) => getComputedStyle(t).display === 'contents'));
+      const settled = found && !boxless && (await settle());
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
+      if (!found) {
         const shown = await page.locator(o.selector).evaluateAll((all) => all.map((e) => e.checkVisibility({ visibilityProperty: true })));
         const why = !shown.length ? `nothing on the page matches ${o.selector}` : `${o.selector} is on the page but ${shown.some(Boolean) ? '0px tall or wide' : 'hidden'}`;
         shot.warnings.push(`${why}: nothing captured or measured`);
-      }
-      else if (await target.evaluate((t) => getComputedStyle(t).display === 'contents')) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
-      else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
+      } else if (boxless) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
+      else if (!settled) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
