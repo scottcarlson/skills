@@ -19,9 +19,7 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright 1.51 or later and its Chromium (it stops on an older one: install as below). Check both at once, from the helper's folder so that the repo's own
-copy doesn't hide a missing one:
-`(cd <skill>/scripts && node -e "require('playwright').chromium.launch().then((b) => b.close())")`.
+Playwright 1.51 or later and its Chromium. Check both with `node <skill>/scripts/capture.cjs check`.
 Node finds a global install only through `NODE_PATH`, so if that fails, put
 `NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front of `node` and try again; if that works, run the
 helper the same way. If it still fails, install them in the workspace (below) with

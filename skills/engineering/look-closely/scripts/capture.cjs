@@ -5,6 +5,7 @@
 //   node capture.cjs shoot <url> --out <dir> --widths 1440,393 [--selector <css>] [--name <slug>]
 //        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click <css>]... [--hover <css>]
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
+//   node capture.cjs check
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
 //           every visible element under it, and each ::before/::after that paints something: `size` only, no
@@ -14,6 +15,7 @@
 //           Every shot asks for reduced motion and sends a desktop Chrome user agent, whatever the width.
 // compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
 //           (Figma left | render right, native resolution); hot bands as JSON on stdout
+// check   → exits 0 if this file can find a recent enough Playwright and launch its Chromium
 
 const fs = require('fs');
 const net = require('net');
@@ -32,8 +34,9 @@ const UA =
 const FLAGS = {
   shoot: ['out', 'widths', 'selector', 'name', 'scale', 'height', 'hide', 'click', 'hover'],
   compose: ['tile'],
+  check: [],
 };
-const POSITIONAL = { shoot: 1, compose: 3 }; // <url> | <figma.png> <render.png> <out-prefix>
+const POSITIONAL = { shoot: 1, compose: 3, check: 0 }; // <url> | <figma.png> <render.png> <out-prefix>
 
 // Strict on purpose: an ignored typo shoots the wrong widths, or the whole page, without saying so.
 function args(argv, known, positional) {
@@ -790,6 +793,11 @@ async function compose(o) {
   }
 }
 
+async function check() {
+  await (await chromium.launch({ args: ['--disable-dev-shm-usage'] })).close();
+  console.log(`ok: Playwright ${version} and its Chromium`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
-if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
-(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd], POSITIONAL[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
+if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose|check …  (see header)'), process.exit(2));
+(async () => ({ shoot, compose, check })[cmd](args(rest, FLAGS[cmd], POSITIONAL[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
