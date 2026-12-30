@@ -109,8 +109,9 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 
 - This writes `-diff.png`, where black means identical, and side-by-side `-tile-NN.png`
   files at native resolution.
-- Stdout lists the hot bands, `heightDelta` and `widthRatio`.
-- Resolve a `widthRatio` warning first. The cause is a wrong selector, Figma export padding
+- Stdout lists the hot bands, `widthDelta` and `heightDelta` (render minus Figma, in px) and
+  `widthRatio`.
+- Resolve a width warning first. The cause is a wrong selector, Figma export padding
   (shadow or bleed), or a real width bug.
 
 **3. Read and measure in parallel**, as two fresh subagents.
@@ -248,7 +249,7 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
-| Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthRatio` ≠ 1, every band shifted equally |
+| Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
 

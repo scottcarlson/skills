@@ -221,10 +221,10 @@ async function compose(o) {
     const result = await page.evaluate(async (T) => {
       const [a, b] = [document.getElementById('a'), document.getElementById('b')];
       await Promise.all([a, b].map((i) => i.decode()));
-      // Render is scaled to the Figma width; a height difference is itself a finding.
-      const W = a.naturalWidth;
-      const hb = Math.round(b.naturalHeight * (W / b.naturalWidth));
-      const H = Math.max(a.naturalHeight, hb);
+      // Both at native size from the top-left. A size difference is itself a finding, and scaling
+      // the render to the Figma width would hide it.
+      const W = Math.max(a.naturalWidth, b.naturalWidth);
+      const H = Math.max(a.naturalHeight, b.naturalHeight);
       const canvas = (w, h, draw) => {
         const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
         const x = c.getContext('2d');
@@ -234,7 +234,7 @@ async function compose(o) {
         return c;
       };
       const ca = canvas(W, H, (x) => x.drawImage(a, 0, 0));
-      const cb = canvas(W, H, (x) => x.drawImage(b, 0, 0, W, hb));
+      const cb = canvas(W, H, (x) => x.drawImage(b, 0, 0));
       const A = ca.getContext('2d').getImageData(0, 0, W, H).data;
       const B = cb.getContext('2d').getImageData(0, 0, W, H).data;
       const cd = canvas(W, H, () => {});
@@ -273,10 +273,11 @@ async function compose(o) {
       return {
         diff: cd.toDataURL('image/png'),
         tiles,
-        figma: [W, a.naturalHeight],
+        figma: [a.naturalWidth, a.naturalHeight],
         render: [b.naturalWidth, b.naturalHeight],
-        widthRatio: +(b.naturalWidth / W).toFixed(3),
-        heightDelta: hb - a.naturalHeight,
+        widthRatio: +(b.naturalWidth / a.naturalWidth).toFixed(3),
+        widthDelta: b.naturalWidth - a.naturalWidth,
+        heightDelta: b.naturalHeight - a.naturalHeight,
         bands: bands
           .filter(([s, e]) => e - s >= 2)
           .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) })),
@@ -285,8 +286,8 @@ async function compose(o) {
     const write = (file, data) => (fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64')), file);
     const out = { diff: write(`${prefix}-diff.png`, result.diff) };
     out.tiles = result.tiles.map((t, i) => ({ file: write(`${prefix}-tile-${String(i + 1).padStart(2, '0')}.png`, t.png), x: t.x, y: t.y, w: t.w, h: t.h }));
-    for (const k of ['figma', 'render', 'widthRatio', 'heightDelta', 'bands']) out[k] = result[k];
-    if (Math.abs(out.widthRatio - 1) > 0.02) out.warning = 'render width ≠ Figma width: wrong crop, wrong scale, Figma export padding, or a real width bug. Resolve before reading bands';
+    for (const k of ['figma', 'render', 'widthRatio', 'widthDelta', 'heightDelta', 'bands']) out[k] = result[k];
+    if (Math.abs(out.widthDelta) > 1) out.warning = 'render width ≠ Figma width: wrong crop, wrong scale, Figma export padding, or a real width bug. Resolve before reading bands';
     console.log(JSON.stringify(out, null, 2));
   } finally {
     await browser.close();
