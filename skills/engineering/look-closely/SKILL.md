@@ -20,8 +20,10 @@ A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
 Playwright and its Chromium; check both at once with
-`node -e "require('playwright').chromium.launch().then((b) => b.close())"`. If that fails, install them
-in the workspace (below) with
+`node -e "require('playwright').chromium.launch().then((b) => b.close())"`. Node finds a
+global install only through `NODE_PATH`, so if that fails, put
+`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front and try again; if that works, run the
+helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
 browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
