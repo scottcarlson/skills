@@ -331,6 +331,12 @@ async function shoot(o) {
         const rows = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
+        // The target's own box always measures, so an empty one never shows up as zero rows.
+        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.querySelectorAll('*')].some((e) => {
+          const r = e.getBoundingClientRect();
+          return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        }));
+        if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         const fonts = await target.evaluate(unpainted);
         if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
