@@ -10,7 +10,7 @@ argument-hint: "<figma-url> [page path or URL] [section selector]"
 
 Make a rendered Shopify page match its Figma frames. Each round runs capture → compare → fix,
 for at most **5 compare rounds**. A comparison that stops at its first impression misses
-obvious deltas, so every round goes through three independent channels:
+obvious deltas, so every changed render goes through three independent channels:
 
 1. **Pixels.** A difference overlay plus *hot bands*: the y-ranges where the images disagree.
 2. **Eyes.** A fresh image reader works through a fixed checklist.
@@ -120,8 +120,9 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
   strongest available model. It reads images only and never edits. Use a *new* agent every
   round, so it isn't anchored on last round's verdicts. One reader covers every width of one
   section. Brief it with [the reader brief](#reader-brief). From round 2, still capture,
-  compose and measure every section, but send readers only to sections with open deltas or
-  whose hot bands changed; the rest carry last round's verdict.
+  compose and measure every section. A section carries last round's verdict, with no reader,
+  only if that verdict was clean and every width's PNG is byte-identical to last round's
+  (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
   value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
