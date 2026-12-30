@@ -95,18 +95,25 @@ async function resolveOrigin(url) {
 function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
+  const x = document.createElement('canvas').getContext('2d');
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
   // Translucent ones become #rrggbb/75%, one token, the way Figma states them.
   // color-mix() and relative colours compute to color(srgb 0.07 0.2 0.34 / 0.5): the same channels, as 0–1.
   const byte = (v) => Math.min(255, Math.max(0, Math.round(v * 255) || 0)); // out of gamut is clamped; `none` is 0
+  // The canvas turns any other format (oklch, lab, display-p3) into that one, without touching the page.
+  const srgb = (c) => {
+    x.fillStyle = '#000';
+    x.fillStyle = `color(from ${c} srgb r g b / alpha)`; // ignored if it can't be read
+    return x.fillStyle.startsWith('color(') ? x.fillStyle : c;
+  };
   const hex = (c) =>
     c
+      .replace(/(?:ok)?l(?:ab|ch)\([^)]*\)|color\((?!srgb )[^)]*\)/g, srgb)
       .replace(/color\(srgb ([\w.+-]+) ([\w.+-]+) ([\w.+-]+)(?: \/ ([\d.e+-]+))?\)/g, (_, r, g, b, a) => `rgba(${[r, g, b].map(byte).join(', ')}${a === undefined ? '' : `, ${a}`})`)
       .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
         '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
   const clear = (c) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c); // alpha 0, however it's written. Not rgb(0, 0, 0): that's black
   const fonts = new Set();
-  const x = document.createElement('canvas').getContext('2d');
   const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
   // Notes a font the JSON is about to name that isn't what painted the text.
   const checkFont = (cs, text) => {
