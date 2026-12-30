@@ -7,7 +7,10 @@
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
-//           every visible element under it); store/theme/status/warnings as JSON on stdout
+//           every visible element under it, and each ::before/::after that paints something: `size` only, no
+//           position); store/theme/status/warnings as JSON on stdout
+//           --hover runs after every --click. Without it the pointer leaves the page after the last click, so for
+//           something that closes when the pointer leaves, --hover it (or its trigger) to keep it open.
 //           Every shot asks for reduced motion and sends a desktop Chrome user agent, whatever the width.
 // compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
 //           (Figma left | render right, native resolution); hot bands as JSON on stdout
@@ -87,7 +90,8 @@ async function resolveOrigin(url) {
   return { url: proxied, close: () => server.close() };
 }
 
-// Runs in the page: visible elements under root, with the values a design spec states.
+// Runs in the page: visible elements under root, with the values a design spec states, and the fonts they
+// name that aren't what the browser painted.
 function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
@@ -100,85 +104,138 @@ function measure(root) {
       .replace(/color\(srgb ([\w.+-]+) ([\w.+-]+) ([\w.+-]+)(?: \/ ([\d.e+-]+))?\)/g, (_, r, g, b, a) => `rgba(${[r, g, b].map(byte).join(', ')}${a === undefined ? '' : `, ${a}`})`)
       .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
         '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
-  const clear = (c) => /[,/] 0\)$/.test(c); // alpha 0, however the colour is written
+  const clear = (c) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c); // alpha 0, however it's written. Not rgb(0, 0, 0): that's black
+  const fonts = new Set();
+  const x = document.createElement('canvas').getContext('2d');
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
+  // Notes a font the JSON is about to name that isn't what painted the text.
+  const checkFont = (cs, text) => {
+    const bare = (f) => f.replace(/"/g, '').toLowerCase();
+    const first = cs.fontFamily.split(',')[0];
+    if (generic.test(first)) return;
+    const name = first.replace(/"/g, '');
+    const faces = [...document.fonts].filter((f) => bare(f.family) === bare(first));
+    const loaded = faces.filter((f) => f.status === 'loaded');
+    // Letters and digits as painted: an arrow or a star comes from a fallback in the design too.
+    const cased = { uppercase: 'toUpperCase', lowercase: 'toLowerCase' }[cs.textTransform];
+    const chars = [...new Set(cased ? text[cased]() : text)].filter((c) => /[\p{L}\p{N}]/u.test(c)).join('');
+    const slant = (style) => (style.startsWith('normal') ? '' : ' italic');
+    const fits = (f) => {
+      const [min, max = min] = f.weight.split(' ').map((w) => ({ normal: 400, bold: 700 })[w] ?? +w); // a range, for a variable font
+      return min <= cs.fontWeight && cs.fontWeight <= max && slant(f.style) === slant(cs.fontStyle);
+    };
+    const width = (behind) => ((x.font = `${cs.fontStyle} ${cs.fontWeight} 72px ${first}, ${behind}`), x.measureText(chars).width);
+    if (faces.length && !loaded.length) fonts.add(`${name} (failed to load)`);
+    // If it paints every character, the font behind it makes no difference to the width.
+    else if (width('monospace') !== width('serif')) fonts.add(loaded.length ? `${name} (didn't paint "${text.slice(0, 20)}")` : `${name} (not installed)`);
+    // CSS can ask for 500 with only 400 loaded: the browser paints 400, or fakes a bold or an italic.
+    else if (loaded.length && !loaded.some(fits)) fonts.add(`${name} ${cs.fontWeight}${slant(cs.fontStyle)} (loaded: ${loaded.map((f) => f.weight + slant(f.style)).join(', ')})`);
+  };
+  // What a box paints, and the type in it: an element's own, or a pseudo-element's.
+  const paint = (cs) => {
+    const p = {};
+    if (!clear(cs.backgroundColor)) p.bg = hex(cs.backgroundColor);
+    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
+    if (borders.some((b) => b !== '0')) p.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
+    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) p.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
+    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
+    if (images.length) p.image = images.join(' + ');
+    // Themes leave shadows switched on at 0% or 0px, on nearly every button and card. Those paint nothing.
+    const shadows = cs.boxShadow.split(/, (?![^(]*\))/).filter((s) => {
+      const [color] = s.match(/^[^)]*\)/) ?? [];
+      return color && !clear(color) && /[1-9]/.test(s.slice(color.length));
+    });
+    if (shadows.length) p.shadow = hex(shadows.join(', '));
+    return p;
+  };
+  const type = (cs, text, color) => {
+    if (text) checkFont(cs, text);
+    return {
+      text: text.slice(0, 40),
+      font: `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`,
+      ...(cs.letterSpacing !== 'normal' && { tracking: cs.letterSpacing }),
+      ...(cs.textTransform !== 'none' && { case: cs.textTransform }),
+      color,
+      align: cs.textAlign,
+    };
+  };
+  const dim = (opacity) => opacity < 1 && { opacity: `${Math.round(opacity * 100)}%` };
+  const round = (cs) => /[1-9]/.test(cs.borderRadius) && { radius: cs.borderRadius };
   const out = [];
-  const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
+  // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
+  // accordion, or a carousel's far cards, keeps its size but can't be seen.
+  const windows = new Map();
+  const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    const clips = cs.display !== 'contents' && ((r.height < 1 && cs.overflowY !== 'visible') || (r.width < 1 && cs.overflowX !== 'visible'));
-    if (clips || (shut.has(el.parentElement) && cs.position !== 'fixed')) {
-      shut.add(el);
-      continue;
-    }
+    // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
+    const [left, top, right, bottom] = windows.get(/^(absolute|fixed)$/.test(cs.position) ? el.offsetParent : el.parentElement) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
+    const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
+    const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
+    const inner = [
+      clips('X') ? Math.max(left, x0) : left,
+      clips('Y') ? Math.max(top, y0) : top,
+      clips('X') ? Math.min(right, x0 + el.clientWidth) : right,
+      clips('Y') ? Math.min(bottom, y0 + el.clientHeight) : bottom,
+    ];
+    windows.set(el, inner);
+    if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
-    const ownText = field ? el.selectedOptions?.[0]?.text || typed || el.placeholder || '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    // A floating label hides the placeholder and shows its own text instead.
+    const hint = field && !el.value && el.placeholder && getComputedStyle(el, '::placeholder');
+    const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
+    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
-    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
-    const bordered = borders.some((b) => b !== '0');
-    const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
-    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
-    const boxed = !clear(cs.backgroundColor) || bordered || outlined || images.length || cs.boxShadow !== 'none';
+    const painted = paint(cs);
     // A transparent flex/grid wrapper still carries the design's gap and padding.
     const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
-    if (!ownText && !media && !boxed && !spaced && el !== root) continue;
-    const m = {
-      el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
-      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
-    };
-    if (ownText || field) {
-      m.text = ownText.slice(0, 40);
-      m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
-      if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
-      if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = hex(field && !el.value ? getComputedStyle(el, '::placeholder').color : cs.color);
-      m.align = cs.textAlign;
-    }
+    const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
     for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
-    if (opacity < 1) m.opacity = `${Math.round(opacity * 100)}%`;
-    if (!clear(cs.backgroundColor)) m.bg = hex(cs.backgroundColor);
-    if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
-    if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
-    if (images.length) m.image = images.join(' + ');
-    if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
-    if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
+    // Buttons and cards often draw their border, fill or shadow here. There's no box to ask for, only the CSS size.
+    const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
+      const ps = getComputedStyle(el, which);
+      if (/^(none|normal)$/.test(ps.content) || ps.display === 'none' || ps.visibility !== 'visible' || ps.opacity === '0') return [];
+      const text = (ps.content.match(/^"(.*)"$/)?.[1] ?? '').trim();
+      const own = { ...paint(ps), ...(/url\(/.test(ps.content) && { image: 'content' }) };
+      const sum = (...keys) => (ps.boxSizing === 'border-box' ? 0 : keys.reduce((n, k) => n + parseFloat(ps[k]), 0));
+      const size = [ // NaN for an inline one, whose size is auto
+        px(parseFloat(ps.width) + sum('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth')),
+        px(parseFloat(ps.height) + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')),
+      ];
+      if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
+      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.color))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
+    });
+    if (!ownText && !media && !Object.keys(painted).length && !spaced && el !== root) {
+      out.push(...pseudos);
+      continue;
+    }
+    const m = {
+      el: name,
+      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
+    };
+    if (ownText || field) {
+      let color = hex(hinted ? hint.color : cs.color);
+      if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
+      Object.assign(m, type(cs, ownText, color));
+    }
+    Object.assign(m, dim(opacity), painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
     const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
     if (margin.some(Boolean)) m.margin = margin.join(' ');
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
-    out.push(m);
+    out.push(m, ...pseudos);
   }
-  return out;
-}
-
-// Runs in the page: fonts the CSS names first but the browser can't paint, so the text shows a fallback.
-function unpainted(root) {
-  const x = document.createElement('canvas').getContext('2d');
-  const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
-  const bare = (f) => f.replace(/"/g, '');
-  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
-  const faces = [...document.fonts];
-  const loaded = new Set(faces.filter((f) => f.status === 'loaded').map((f) => bare(f.family)));
-  const out = new Set(faces.filter((f) => f.status === 'error').map((f) => bare(f.family)));
-  for (const el of [root, ...root.querySelectorAll('*')]) {
-    // A field's text is its value or placeholder, and measure() names a font for it too.
-    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
-    const text = field ? el.selectedOptions?.[0]?.text || el.value || el.placeholder : [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    // Not a <style>, a hidden input or a display:none twin: its font may never have been asked for, and that's no failure.
-    if (!text || !el.checkVisibility({ visibilityProperty: true })) continue;
-    const first = getComputedStyle(el).fontFamily.split(',')[0];
-    // Not installed: naming it changes nothing in front of either generic font.
-    if (!generic.test(first) && !loaded.has(bare(first)) && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g))) out.add(bare(first));
-  }
-  return [...out];
+  return { rows: out, fonts: [...fonts] };
 }
 
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
@@ -222,7 +279,8 @@ async function fontsReady() {
   return Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]);
 }
 
-// Runs in the page: waits up to 5s for each image under root, and returns the ones that never painted.
+// Runs in the page: waits up to 5s for each image under root, CSS backgrounds and masks included, and returns the
+// ones that never painted.
 async function missingImages(root) {
   const seen = (i) => i.checkVisibility({ visibilityProperty: true }) && // not opacity: themes fade images in on load
     (i.currentSrc || i.src);
@@ -233,17 +291,26 @@ async function missingImages(root) {
     setTimeout(r, 5000);
     i.loading = 'eager';
   })));
-  return imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => (i.currentSrc || i.src).split('/').pop().split('?')[0].slice(0, 60));
+  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => getComputedStyle(e));
+  // data: can't fail to arrive, and # points at an SVG mask in the page.
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
+    Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
+    setTimeout(r, 5000, src);
+  })));
+  return [...imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => i.currentSrc || i.src), ...lost.filter(Boolean)]
+    .map((u) => u.split('/').pop().split('?')[0].slice(0, 60));
 }
 
 async function shoot(o) {
   const [url] = o._;
-  if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
+  if (!url || !o.out || !o.widths) throw new Error('shoot needs <url>, --out <dir> and --widths <px>[,<px>]');
   fs.mkdirSync(o.out, { recursive: true });
-  const widths = String(o.widths ?? '1440,393').split(',').map((w) => positive(w, 'widths'));
+  const widths = o.widths.split(',').map((w) => positive(w, 'widths'));
   const height = positive(o.height ?? 900, 'height');
   const scale = positive(o.scale ?? 1, 'scale', false);
   const name = o.name || 'capture';
+  if (/[\\/]/.test(name)) throw new Error(`--name is a file name, not a path: ${name}`); // or the cleanup below deletes outside --out
   // A retry into the same dir must never report the last run's files as this run's.
   for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
   const origin = await resolveOrigin(url);
@@ -287,7 +354,7 @@ async function shoot(o) {
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
-        '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
+        '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;caret-color:transparent!important}' +
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
       // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
       if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
@@ -323,13 +390,22 @@ async function shoot(o) {
         await ctx.close();
         continue;
       }
+      // What a step fetches (a cart drawer, a variant's section) isn't on the page until it arrives. Not other
+      // origins: analytics and chat widgets never go quiet.
+      const pending = new Set();
+      const own = (r) => /^(fetch|xhr)$/.test(r.resourceType()) && new URL(r.url()).origin === new URL(page.url()).origin;
+      page.on('request', (r) => own(r) && pending.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => pending.delete(r));
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed())) break;
         await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed()) throw e; });
       }
       if (steps.length) {
+        if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
         if (await stayed()) await page.waitForTimeout(800);
+        for (let i = 0; i < 40 && pending.size; i++) await page.waitForTimeout(250);
+        if (pending.size) shot.warnings.push(`still loading 10s after the last step: ${[...pending].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
         if (!(await stayed())) {
           shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
           await ctx.close();
@@ -339,33 +415,40 @@ async function shoot(o) {
       }
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
-      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
-      // Checked twice: the wait can bring in more text, and with it a font that never arrives.
-      else if (!(await page.evaluate(fontsReady)) || (await page.waitForTimeout(o.selector ? 1500 : 1000), !(await page.evaluate(fontsReady))))
-        shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
-      else {
-        const missing = await target.evaluate(missingImages);
-        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
-        // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
+      let missing;
+      // The wait, a late image and a finished transition can each bring in more text, and with it a new font.
+      const settle = async () => {
+        if (!(await page.evaluate(fontsReady))) return false;
+        await page.waitForTimeout(o.selector ? 1500 : 1000);
+        missing = await target.evaluate(missingImages);
+        // The CSS above stops CSS animations. Finish script-driven ones, or cancel them if endless, and transitions:
+        // that fires transitionend, which a script may be waiting for before it shows the next panel.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
+        // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
+        await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
+        return page.evaluate(fontsReady);
+      };
+      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
+      else {
+        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const rows = await target.evaluate(measure);
+        const { rows, fonts } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
-        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.querySelectorAll('*')].some((e) => {
+        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && ![...t.querySelectorAll('*')].some((e) => {
           const r = e.getBoundingClientRect();
           return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         }));
-        // querySelectorAll stops at a shadow root, so a web component's content is painted but never measured.
+        // querySelectorAll stops at a shadow root, so a web component's content is painted but never measured. Nor is an iframe's (reviews, video).
         const shadowed = await target.evaluate((t) => [...new Set([t, ...t.querySelectorAll('*')]
-          .filter((e) => e.shadowRoot?.childElementCount && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          .filter((e) => (e.shadowRoot?.childElementCount || (e.tagName === 'IFRAME' && e.clientWidth > 1 && e.clientHeight > 1)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
           .map((e) => e.tagName.toLowerCase()))]);
-        if (shadowed.length) shot.warnings.push(`content inside a shadow root is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
+        if (shadowed.length) shot.warnings.push(`content inside a shadow root or iframe is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
         if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
-        const fonts = await target.evaluate(unpainted);
-        if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
+        if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
@@ -381,7 +464,10 @@ async function shoot(o) {
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
               if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
-              if (el.matches(':modal, :popover-open')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              if (!el.matches(':modal, :popover-open')) continue;
+              el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              // The page's own CSS doesn't reach into a shadow root.
+              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: '[data-look-closely-hidden]::backdrop{display:none!important}' }));
             }
           };
           hide(document.body);
@@ -408,7 +494,7 @@ async function shoot(o) {
           return { x, y, width: r.width, height: r.height, cut, off };
         }));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
-        if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
+        if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
         else {
           const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });

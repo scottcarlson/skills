@@ -45,10 +45,9 @@ readers were deep in details. It also sees last round's list only *after* writin
 so it isn't anchored on it.
 
 The reader is also the expensive channel. Four sections at three widths for five rounds would
-be 60 reads, so one reader covers every width of a section, and from round 2 a clean
-section whose captures are byte-identical to last round's gets none. Any changed pixel sends a
-reader, so a fix that breaks a neighbour is still seen. A page with moving content never matches,
-which costs a read but hides nothing.
+be 60 reads, so one reader takes every width of a section, and a section that hasn't changed isn't read
+again. "Hasn't changed" is deliberately strict: a fix that breaks a neighbour is still seen, and a page
+with moving content never passes, which costs a read but hides nothing.
 
 ## Why the helper script
 
@@ -94,7 +93,8 @@ return text.
 ## When not to use it
 
 - The page isn't a Shopify storefront. The capture script looks for `Shopify.shop` and warns on
-  every shot without it.
+  every shot without it. Checkout, customer-account and admin extensions are the exception: they're
+  compared from screenshots the user supplies.
 - There is no hi-fi design. Use plain screenshots for a sanity check.
 - The work is behaviour, not appearance.
 - The design is low-fi or a wireframe, where pixel deltas are noise.

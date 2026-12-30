@@ -19,7 +19,11 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
+Playwright and its Chromium; check both at once with
+`node -e "require('playwright').chromium.launch().then((b) => b.close())"`. Node finds a
+global install only through `NODE_PATH`, so if that fails, put
+`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front and try again; if that works, run the
+helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
 browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
@@ -45,6 +49,9 @@ user may be on a host that can't open it.
 <ws>/round-N/<section>-<w>{.png, .json, -diff.png, -tile-NN.png}   <ws>/round-N/DELTAS.md
 ```
 
+A state is a section of its own, named `<section>-<state>` (`cart-open`) in both its Figma PNG and
+`--name`. A second shot under the same name replaces the first.
+
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
@@ -69,7 +76,8 @@ access, use each 1x PNG's pixel width instead.
   visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
-  - text and background colour as hex, with any opacity as `#rrggbb/75%`;
+  - text and background colour as hex, with the fill's own opacity as `#rrggbb/75%`;
+  - layer opacity, multiplied by that of every group around it;
   - padding, gap and margins;
   - width and height;
   - radius, border and shadow;
@@ -81,39 +89,53 @@ access, use each 1x PNG's pixel width instead.
   files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
-**The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
-serves contains the change under test: work in an unmerged PR isn't on the base branch, and
-you'd be comparing the old version. Any URL works as a target, including a theme preview
-(`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
-stdout shows that id. On a password-protected store that URL lands on the password page, and
-the script can't sign in: use supplied screenshots. A fix reaches a preview only once it is pushed to that theme, so without
-that, stop after one compare.
+**The server.** Find it; don't assume it. See [Servers](#servers).
+
+- Confirm the build it serves contains the change under test: work in an unmerged PR isn't on the
+  base branch, and you'd be comparing the old version.
+- Any storefront URL works as a target, including a theme preview
+  (`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
+  stdout shows that id. A fix reaches a preview only once it is pushed to that theme.
+- On a password-protected store a preview lands on the password page, and the script can't sign in:
+  use supplied screenshots.
 
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
-never block. Wherever this skill says to ask, put the question in the report and carry on. A
-section that needs the user (an app block not yet placed, screenshots only they can take) is
-**visually unverified**. Use the server, theme and workspace the caller gives you. Start a server
-only on a theme the caller names (`--theme <id>`), and never create a theme. Without subagents, run the eyes and numbers passes yourself and say so. With
-no server and no preview URL, compare any screenshots the caller supplied, once, and mark the
-other sections visually unverified. With no Figma reference, mark them all unverified and return.
-If a capture is still invalid after two retries, mark its section unverified and move on.
+never block.
+
+- Wherever this skill says to ask, put the question in the report and carry on.
+- Use the server, theme and workspace the caller gives you. Start a server only on a theme the
+  caller names (`--theme <id>`), and never create a theme.
+- A section that needs the user (an app block not yet placed, screenshots only they can take) is
+  **visually unverified**. So is one whose capture is still invalid after two retries: move on.
+- With no server and no preview URL, compare any screenshots the caller supplied and mark the other
+  sections visually unverified. With no Figma reference, mark them all unverified and return.
+- Without subagents, run the eyes and numbers passes yourself and say so.
 
 ## The loop — round N (N ≤ 5)
 
 **1. Capture** every section at every breakpoint:
 
 ```
-node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame widths> \
+node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame widths> [--height <frame height>] \
   --selector '<section css>' --name <section> [--hide '<pop-up css>'] [--click/--hover '<css>']
 ```
 
-- **Check `shop`, `theme` and `warnings` on stdout before anything else.** The wrong store
-  or theme, an HTTP error, or a 0px element makes the round invalid. Fix the cause and
-  recapture.
+- **Check `shop`, `theme` and `warnings` on stdout before anything else.** What they say
+  decides what the shot is worth:
+  - **Invalid.** Fix the cause and recapture: the wrong store or theme; an HTTP error (except a 404
+    when the 404 page is the design); the password page, a redirect or a dropped parameter; nothing
+    captured; an element clipped, cut off or off the page; content still loading after a click.
+  - **Recapture once.** A blank, empty or 0px element, or an image that didn't load. The same again
+    means the page really renders that way: triage it as a delta.
+  - **A caveat.** Anything else. The shot stands, and the warning says what not to trust in it.
+- The viewport is 900px tall unless you pass `--height`. A section sized by the viewport (a drawer, a
+  modal, a full-height hero) needs its frame's height, or it measures wrong with correct CSS. A run
+  takes one height, so shoot each width on its own.
 - Hide pop-ups that aren't part of the design: consent, email capture, chat.
 - Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
   or an error state. Repeat `--click` for each step. These are real pointer events. They act on the first visible match on the
-  page, so scope them to the section. For a modal, point `--selector` at the modal: fixed
+  page, so scope them to the section. The pointer leaves after the last click: add `--hover` on the
+  trigger for a state that closes when it does. For a modal, point `--selector` at the modal: fixed
   elements outside the target are hidden. Shoot a state that exists at only one breakpoint
   with that width alone; a missing trigger fails the whole run.
 - Previews and dev servers use the store's real backend. If the store has live data, trigger
@@ -144,12 +166,14 @@ numbers.
   compose and measure every section. A section carries last round's verdict, with no reader,
   only if that verdict was clean and every width's PNG is byte-identical to last round's
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
-- **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
-  `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking; any
-  difference in font family or weight, colour, border style, shadow or case. A row's `opacity` is
-  the element's own times its ancestors': set it against the Figma layer's opacity, or the `/75%` on its fill. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
-  this pass and say so in the report.
+- **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each `<s>-<w>.json`. It
+  returns one row per mismatch: element, property, Figma value, rendered value. With no `SPEC.md`, or
+  for supplied screenshots (no JSON), skip this pass and say so in the report.
+  - Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking;
+    >1 point on opacity; any difference in font family or weight, colour, border style, shadow or case.
+  - A row's `opacity` is the element's own times its ancestors': set it against the layer opacity in
+    `SPEC.md`, and a colour's `/75%` against the fill's.
+  - A fill, border or shadow missing from an element's own row may be on its `::before` or `::after` row.
 - Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
   Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
   exact values stay in full. You write `round-N/DELTAS.md` with the union of both.
@@ -161,7 +185,7 @@ numbers.
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
   Two examples: an overlay with `pointer-events: none` paints a colour that computed styles
-  don't show, and a font named in a `font failed to load` warning isn't the one on screen.
+  don't show, and a font named in a `font not painted as the JSON names it` warning isn't the one on screen.
 - An eyes-only claim of "no difference here" is the least reliable output. The other
   channels override it.
 - When a capture contradicts what the user sees in a real browser, suspect the capture first.
@@ -170,22 +194,26 @@ numbers.
 - **Major** means visible at arm's length: a missing or extra element, wrong colour or font
   family, broken layout, the wrong breakpoint mode (e.g. desktop nav where Figma shows a
   hamburger), or ≥8px off.
-- **Minor** means 2–7px of spacing or size, weight, line-height, tracking, radius, icon
-  size, or alignment.
-- **Trivial** means ≤1px or a font-rasterisation difference. Don't itemise these.
+- **Minor** means more than 1px but under 8px of spacing or size, or anything else past the numbers
+  pass's tolerances: weight, line-height, tracking, case, radius, border, shadow, opacity. Icon size
+  and alignment count too.
+- **Trivial** means within those tolerances, or a font-rasterisation difference. Don't itemise these.
 
 **5. Fix** every real major and minor delta in one batch.
 
-- Make the smallest change, written the way the repo writes it (follow its AGENTS.md).
+- Make the smallest change, written the way the repo writes it (follow its CLAUDE.md or AGENTS.md).
 - You may hand mechanical CSS edits to an implementation-tier agent.
 - Before recapturing, prove the change is being served: the dev server's log shows the sync
-  with no upload error, and the served HTML or CSS contains the new rule. A capture that
-  races the sync shows the old version.
+  with no upload error, and the served HTML or CSS contains the new rule. You need both: a
+  capture that races the sync shows the old version, and the local server can show a file the store
+  rejected.
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
 - a round leaves nothing to fix: no real major or minor delta at any breakpoint that isn't
   already stuck;
+- the render can't change between rounds: a theme preview nobody pushes to, or supplied screenshots
+  nobody will retake. Stop after one compare;
 - round 5's compare is done. Never fix after the last compare, because that fix would go
   unverified.
 
@@ -236,16 +264,18 @@ for the list. If your harness can't continue a subagent, give a second one the l
 - The server serves the checkout at its `--path`. A host server on the main checkout never
   shows a worktree's edits.
 - To serve your own:
-  `shopify theme dev --store <store> [--store-password <pw>] --error-overlay=silent --path <dir> --port <free>`.
+  `shopify theme dev --store <store> --theme <id> [--store-password <pw>] --error-overlay=silent --path <dir> --port <free>`.
   Run it in the background. Wait for the preview line, then about 20s more for uploads.
+- Without `--theme`, the CLI serves your development theme, and creates one in the store if you have
+  none. Pass `--theme <id>`, and ask before starting without one.
 - Sessions share one development theme per CLI config, so a second server clobbers the
   first one's uploads. When other sessions may be running, serve a dedicated unpublished
   theme with `--theme <id>`. Ask before creating one.
 - Without `--store`, the CLI silently serves the last store it used. Store aliases and
   passwords live in the repo's docs.
 - One file whose change never appears while its siblings sync is an upload *rejection*.
-  Read the log; don't re-edit. Proof that an upload landed comes from the storefront
-  `?preview_theme_id=<id>`, not from the local server.
+  Read the log; don't re-edit. To see what the store really has, open the storefront with
+  `?preview_theme_id=<id>`.
 
 **App repo: `shopify app dev`, theme app extension blocks.**
 
@@ -274,7 +304,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | --- | --- | --- |
 | Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real |
 | Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
-| Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
+| Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule, or the server's log shows an upload error |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
