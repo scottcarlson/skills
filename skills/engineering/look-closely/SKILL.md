@@ -79,8 +79,8 @@ Then make the pair:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
-- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
-  to the node's native long edge. Don't use the asset URLs from `get_design_context`: they are
+- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot`, at the node's native
+  size if the tool has an argument for it. Don't use the asset URLs from `get_design_context`: they are
   the icons and photos inside the frame. If you get only an inline image, or one smaller than the
   frame, the reader fetches that frame itself. Diff and tiles are then skipped for that frame; say so in the report.
 - **SPEC.md.** Use the Figma MCP the same way, plus `get_variable_defs`. Write one row per
