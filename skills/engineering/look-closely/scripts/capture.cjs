@@ -31,6 +31,13 @@ function args(argv) {
   return out;
 }
 
+// Checked before launching: a 0 would loop forever, and a NaN would fail halfway through a run.
+function positive(v, flag, whole = true) {
+  const n = v === true ? NaN : Number(v);
+  if (!(n > 0) || (whole && !Number.isInteger(n))) throw new Error(`--${flag} needs a positive ${whole ? 'whole ' : ''}number, got "${v}"`);
+  return n;
+}
+
 function reachable(host, port) {
   return new Promise((resolve) => {
     const s = net.connect({ host, port, timeout: 1500 }, () => (s.destroy(), resolve(true)));
@@ -59,25 +66,31 @@ async function resolveOrigin(url) {
     req.pipe(up);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}`;
+  const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}${u.hash}`;
   return { url: proxied, close: () => server.close() };
 }
 
 // Runs in the page: visible elements under root, with the values a design spec states.
-function measure(rootSel) {
-  const root = (rootSel && [...document.querySelectorAll(rootSel)].find((e) => e.offsetParent || e.getClientRects().length)) || document.body;
+function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
+  // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
+  const hex = (c) => c.replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, ...n) => '#' + n.slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
   const out = [];
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1 || cs.display === 'none' || cs.visibility === 'hidden' || +cs.opacity === 0) continue;
+    // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
+    if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
-    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none';
-    if (!ownText && !media && !boxed && el !== root) continue;
+    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
+    const bordered = borders.some((b) => b !== '0');
+    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || cs.boxShadow !== 'none';
+    // A transparent flex/grid wrapper still carries the design's gap and padding.
+    const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
+    if (!ownText && !media && !boxed && !spaced && el !== root) continue;
     const m = {
       el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
@@ -87,36 +100,49 @@ function measure(rootSel) {
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
       if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = cs.color;
+      m.color = hex(cs.color);
       m.align = cs.textAlign;
     }
-    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = cs.backgroundColor;
-    if (parseFloat(cs.borderTopWidth) > 0) m.border = `${cs.borderTopWidth} ${cs.borderTopStyle} ${cs.borderTopColor}`;
-    if (parseFloat(cs.borderTopLeftRadius) > 0) m.radius = cs.borderRadius;
-    if (cs.boxShadow !== 'none') m.shadow = cs.boxShadow;
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
+    if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
+    if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
+    if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
+    const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
+    if (margin.some(Boolean)) m.margin = margin.join(' ');
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m);
   }
   return out;
 }
 
-// Runs in the page: where each carousel under root sits, whether it moves by scroll or by transform.
+// Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
-  return [...root.querySelectorAll('*')]
+  return [root, ...root.querySelectorAll('*')]
     .filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible')
     .map((e) => [e.scrollLeft, e.firstElementChild?.getBoundingClientRect().left].map(Math.round))
     .join();
+}
+
+// Runs in the page: a shot reaches past the viewport, where content-visibility:auto blocks skip
+// painting. Force the ones inside root (only `auto`: `hidden`/until-found must stay hidden). This
+// drops their paint clipping, but not root's own, so judge overflow from a --selector capture.
+function forcePaint(root) {
+  for (const el of root.querySelectorAll('*'))
+    if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
 }
 
 async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
   fs.mkdirSync(o.out, { recursive: true });
-  const widths = String(o.widths || '1440,393').split(',').map(Number);
-  const scale = Number(o.scale || 1);
+  const widths = String(o.widths ?? '1440,393').split(',').map((w) => positive(w, 'widths'));
+  const height = positive(o.height ?? 900, 'height');
+  const scale = positive(o.scale ?? 1, 'scale', false);
   const name = o.name || 'capture';
+  // A retry into the same dir must never report the last run's files as this run's.
+  for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
   const origin = await resolveOrigin(url);
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
@@ -127,7 +153,7 @@ async function shoot(o) {
       // a gutter makes a 393 capture render at 383.)
       const mobile = width < 768;
       const ctx = await browser.newContext({
-        viewport: { width, height: Number(o.height || 900) },
+        viewport: { width, height },
         deviceScaleFactor: scale,
         hasTouch: mobile,
         userAgent: UA,
@@ -140,35 +166,41 @@ async function shoot(o) {
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
-      await page.evaluate(async (fullPage) => {
+      // Infinite scroll grows as we go, so stop after 60 steps (about 12s, 43,000px at the default height).
+      const endless = await page.evaluate(async () => {
         const step = innerHeight * 0.8;
-        for (let y = 0; y < document.body.scrollHeight; y += step) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
-        // A full-page shot is taken from the top, where off-screen content-visibility:auto blocks
-        // skip painting again: force those (only those; `hidden`/until-found must stay hidden).
-        // This also drops their paint clipping, so overflow is judged from --selector captures.
-        if (fullPage) for (const el of document.querySelectorAll('*')) if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
+        let left = 60;
+        for (let y = 0; y < document.body.scrollHeight && left; y += step, left--) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
         scrollTo(0, 0);
         await document.fonts.ready;
-        await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
-      }, !o.selector);
+        await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
+        return !left;
+      });
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
       if (o.click || o.hover) await page.waitForTimeout(800);
       const shot = { width, status: res && res.status(), warnings: [] };
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
+      if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      if (/\/password\/?$/.test(new URL(page.url()).pathname)) shot.warnings.push('landed on the store password page, not the page you asked for');
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
       const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
       else {
         if (o.selector) await target.scrollIntoViewIfNeeded();
+        await target.evaluate(forcePaint);
         await page.waitForTimeout(o.selector ? 1500 : 1000);
+        // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
+        await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const rows = await page.evaluate(measure, o.selector || null);
+        const rows = await target.evaluate(measure);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
+        const fonts = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '')))]);
+        if (fonts.length) shot.warnings.push(`web font failed to load: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
@@ -176,16 +208,18 @@ async function shoot(o) {
         const clip = o.selector && (await target.evaluate((t) => {
           for (const el of document.querySelectorAll('body *')) {
             const pos = getComputedStyle(el).position;
-            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('visibility', 'hidden', 'important');
+            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
           }
           const r = t.getBoundingClientRect();
           return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
         }));
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
-        else await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+        else {
+          await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          shot.png = file;
+        }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
-      if (fs.existsSync(file)) shot.png = file;
       meta.shots.push(shot);
       await ctx.close();
     }
@@ -199,8 +233,12 @@ async function shoot(o) {
 async function compose(o) {
   const [figma, render, prefix] = o._;
   if (!prefix) throw new Error('compose needs <figma.png> <render.png> <out-prefix>');
-  const tile = Number(o.tile || 800);
-  fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
+  const tile = positive(o.tile ?? 800, 'tile');
+  const dir = path.dirname(path.resolve(prefix));
+  fs.mkdirSync(dir, { recursive: true });
+  // A shorter recapture makes fewer tiles: drop the last run's so none are left over.
+  const stale = (f) => f.startsWith(path.basename(prefix)) && /^-(diff|tile-\d+)\.png$/.test(f.slice(path.basename(prefix).length));
+  for (const f of fs.readdirSync(dir).filter(stale)) fs.rmSync(path.join(dir, f));
   const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   try {
@@ -209,10 +247,10 @@ async function compose(o) {
     const result = await page.evaluate(async (T) => {
       const [a, b] = [document.getElementById('a'), document.getElementById('b')];
       await Promise.all([a, b].map((i) => i.decode()));
-      // Render is scaled to the Figma width; a height difference is itself a finding.
-      const W = a.naturalWidth;
-      const hb = Math.round(b.naturalHeight * (W / b.naturalWidth));
-      const H = Math.max(a.naturalHeight, hb);
+      // Both at native size from the top-left. A size difference is itself a finding, and scaling
+      // the render to the Figma width would hide it.
+      const W = Math.max(a.naturalWidth, b.naturalWidth);
+      const H = Math.max(a.naturalHeight, b.naturalHeight);
       const canvas = (w, h, draw) => {
         const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
         const x = c.getContext('2d');
@@ -222,7 +260,7 @@ async function compose(o) {
         return c;
       };
       const ca = canvas(W, H, (x) => x.drawImage(a, 0, 0));
-      const cb = canvas(W, H, (x) => x.drawImage(b, 0, 0, W, hb));
+      const cb = canvas(W, H, (x) => x.drawImage(b, 0, 0));
       const A = ca.getContext('2d').getImageData(0, 0, W, H).data;
       const B = cb.getContext('2d').getImageData(0, 0, W, H).data;
       const cd = canvas(W, H, () => {});
@@ -261,10 +299,11 @@ async function compose(o) {
       return {
         diff: cd.toDataURL('image/png'),
         tiles,
-        figma: [W, a.naturalHeight],
+        figma: [a.naturalWidth, a.naturalHeight],
         render: [b.naturalWidth, b.naturalHeight],
-        widthRatio: +(b.naturalWidth / W).toFixed(3),
-        heightDelta: hb - a.naturalHeight,
+        widthRatio: +(b.naturalWidth / a.naturalWidth).toFixed(3),
+        widthDelta: b.naturalWidth - a.naturalWidth,
+        heightDelta: b.naturalHeight - a.naturalHeight,
         bands: bands
           .filter(([s, e]) => e - s >= 2)
           .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) })),
@@ -273,8 +312,8 @@ async function compose(o) {
     const write = (file, data) => (fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64')), file);
     const out = { diff: write(`${prefix}-diff.png`, result.diff) };
     out.tiles = result.tiles.map((t, i) => ({ file: write(`${prefix}-tile-${String(i + 1).padStart(2, '0')}.png`, t.png), x: t.x, y: t.y, w: t.w, h: t.h }));
-    for (const k of ['figma', 'render', 'widthRatio', 'heightDelta', 'bands']) out[k] = result[k];
-    if (Math.abs(out.widthRatio - 1) > 0.02) out.warning = 'render width ≠ Figma width: wrong crop, wrong scale, Figma export padding, or a real width bug. Resolve before reading bands';
+    for (const k of ['figma', 'render', 'widthRatio', 'widthDelta', 'heightDelta', 'bands']) out[k] = result[k];
+    if (Math.abs(out.widthDelta) > 1) out.warning = 'render width ≠ Figma width: wrong crop, wrong scale, Figma export padding, or a real width bug. Resolve before reading bands';
     console.log(JSON.stringify(out, null, 2));
   } finally {
     await browser.close();

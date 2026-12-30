@@ -32,8 +32,9 @@ noticing what it wasn't told about, and bad at claiming nothing changed.
 
 ## Why three channels
 
-- **Pixels** (difference overlay and hot bands) can't overlook a region. Every band must be
-  explained.
+- **Pixels** (difference overlay and hot bands) cover every region, and every band must be
+  explained. But a band needs more than 2% of a row to differ clearly, so a small icon or a
+  faint colour shift makes none.
 - **Numbers** (computed styles against Figma spec values) catch the 4px and weight-500
   deltas eyes round away.
 - **Eyes** catch what neither of the others can name: a missing element, the wrong mode,
@@ -44,9 +45,10 @@ readers were deep in details. It also sees last round's list only *after* writin
 so it isn't anchored on it.
 
 The reader is also the expensive channel. Four sections at three widths for five rounds would
-be 60 reads, so one reader covers every width of a section, and from round 2 only sections
-with open deltas or moved hot bands get one. Pixels and numbers still run on every section,
-so a fix that breaks a neighbour still shows up as a changed band.
+be 60 reads, so one reader covers every width of a section, and from round 2 a clean
+section whose captures are byte-identical to last round's gets none. Any changed pixel sends a
+reader, so a fix that breaks a neighbour is still seen. A page with moving content never matches,
+which costs a read but hides nothing.
 
 ## Why the helper script
 
@@ -76,7 +78,7 @@ parity. That matches the original guidance: bail when stuck, ask, and don't loop
 
 ## Why model-invocable
 
-Overnight runs (`/good-night-have-fun` visual-tune tickets) and other skills need to call
+Overnight runs (`/good-night-have-fun`) and other skills need to call
 it. A user-invoked skill can't be called by another skill.
 
 ## When not to use it

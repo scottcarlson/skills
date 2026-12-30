@@ -10,7 +10,7 @@ argument-hint: "<figma-url> [page path or URL] [section selector]"
 
 Make a rendered Shopify page match its Figma frames. Each round runs capture → compare → fix,
 for at most **5 compare rounds**. A comparison that stops at its first impression misses
-obvious deltas, so every round goes through three independent channels:
+obvious deltas, so every changed render goes through three independent channels:
 
 1. **Pixels.** A difference overlay plus *hot bands*: the y-ranges where the images disagree.
 2. **Eyes.** A fresh image reader works through a fixed checklist.
@@ -20,8 +20,9 @@ A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
 Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
-`npm i --prefix <ws>/.tools playwright` and run with `NODE_PATH=<ws>/.tools/node_modules`;
-never add it to the repo.
+`npm i --prefix <ws>/.tools playwright`, then
+`<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo.
 
 ## 0. Set up once
 
@@ -33,31 +34,35 @@ image read misses things.
 
 **Workspace (`<ws>`).** If the caller names a workspace, use it. Otherwise, if the task has
 a ticket dir, use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
-Inside a repo, confirm it's gitignored with `git check-ignore`. Never use `/tmp`, because the
+Inside a repo, confirm it's gitignored with `git check-ignore`; if it isn't, add it to the file
+`git rev-parse --git-path info/exclude` names, not to `.gitignore`. Never use `/tmp`, because the
 user may be on a host that can't open it.
 
 ```
-<ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/round-N/{captures, diffs, tiles, DELTAS.md}
-<ws>/REPORT.md
+<ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/REPORT.md
+<ws>/round-N/<section>-<w>{.png, .json, -diff.png, -tile-NN.png}   <ws>/round-N/DELTAS.md
 ```
 
-**Figma onto disk, once.** If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
-where the caller says, use them and skip Figma. A planning session can run this step ahead of
-an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
+**Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
+context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
+where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
+file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
+check, reuse both and report their freshness as unverified. A planning session can run this
+step ahead of an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
 and call the Figma MCP as its own server instructions direct. Each frame's width, from
-`get_metadata`, is that breakpoint's capture width.
+`get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
+access, use each 1x PNG's pixel width instead.
 
 - **PNGs.** Export at 1x through REST:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
-- **403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
+- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
   to the node's native long edge. Or fetch the asset URLs from `get_design_context` with
-  `curl`. If you end up with only an inline image, the reader uses it directly. Diff and
+  `curl`. If only an inline image is available, the reader fetches that frame itself. Diff and
   tiles are then skipped for that frame; say so in the report.
-- **SPEC.md.** Delegate this to a subagent, because design context is bulk. It uses the
-  Figma MCP the same way, plus `get_variable_defs`. It writes one
-  row per visible element:
+- **SPEC.md.** Use the Figma MCP the same way, plus `get_variable_defs`. Write one row per
+  visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
   - text and background colour as hex;
@@ -68,14 +73,15 @@ and call the Figma MCP as its own server instructions direct. Each frame's width
 
   Take copy from design context, not layer names, which go stale. Record the file's
   `last_touched_at` from `GET /v1/files/<key>/meta` (same header; the full file endpoint
-  returns 403 on export-locked files). Hi-fi frames get moved and edited, so when reusing an
-  existing `SPEC.md` with Figma reachable, refresh it if that timestamp has moved.
+  returns 403 on export-locked files). Hi-fi frames get moved and edited, and a later run
+  checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
 serves contains the change under test: work in an unmerged PR isn't on the base branch, and
 you'd be comparing the old version. Any URL works as a target, including a theme preview
 (`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
-stdout shows that id. A fix reaches a preview only once it is pushed to that theme, so without
+stdout shows that id. On a password-protected store that URL lands on the password page, and
+the script can't sign in: use supplied screenshots. A fix reaches a preview only once it is pushed to that theme, so without
 that, stop after one compare.
 
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
@@ -99,7 +105,10 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   recapture.
 - Hide pop-ups that aren't part of the design: consent, email capture, chat.
 - Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
-  or an error state. These are real pointer events.
+  or an error state. These are real pointer events. They act on the first visible match on the
+  page, so scope them to the section. For a modal, point `--selector` at the modal: fixed
+  elements outside the target are hidden. Shoot a state that exists at only one breakpoint
+  with that width alone; a missing trigger fails the whole run.
 
 **2. Compose** each pair:
 
@@ -109,28 +118,32 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 
 - This writes `-diff.png`, where black means identical, and side-by-side `-tile-NN.png`
   files at native resolution.
-- Stdout lists the hot bands, `heightDelta` and `widthRatio`.
-- Resolve a `widthRatio` warning first. The cause is a wrong selector, Figma export padding
+- Stdout lists the hot bands, `widthDelta` and `heightDelta` (render minus Figma, in px) and
+  `widthRatio`.
+- Resolve a width warning first. The cause is a wrong selector, Figma export padding
   (shadow or bleed), or a real width bug.
 
-**3. Read and measure in parallel**, as two fresh subagents.
+**3. Read and measure in parallel**, with fresh subagents: one reader per section, one for the
+numbers.
 
 - **Eyes.** Use the image-reading tier: `exhaustive-reasoner` where defined, otherwise the
   strongest available model. It reads images only and never edits. Use a *new* agent every
   round, so it isn't anchored on last round's verdicts. One reader covers every width of one
   section. Brief it with [the reader brief](#reader-brief). From round 2, still capture,
-  compose and measure every section, but send readers only to sections with open deltas or
-  whose hot bands changed; the rest carry last round's verdict.
+  compose and measure every section. A section carries last round's verdict, with no reader,
+  only if that verdict was clean and every width's PNG is byte-identical to last round's
+  (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
   value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
-  hex colour, radius, or case.
+  hex colour, radius, or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  this pass and say so in the report.
 - Subagents return text. You write `round-N/DELTAS.md` with the union of both.
 
 **4. Triage** every delta as **real**, **artifact** (see the
 [checklist](#artifacts-check-before-fixing)), **out of scope**, or **design call**.
 
-- Every hot band must map to a delta or to a named artifact. If a band is unexplained,
+- Every hot band must map to a delta, a trivial difference or a named artifact. If a band is unexplained,
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
   One example: an overlay with `pointer-events: none` paints a colour that computed styles
@@ -157,10 +170,10 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
-- a round finds no major or minor deltas at any breakpoint;
+- a round leaves nothing to fix: no real major or minor delta at any breakpoint that isn't
+  already stuck;
 - round 5's compare is done. Never fix after the last compare, because that fix would go
-  unverified;
-- a round fixed nothing and found nothing new.
+  unverified.
 
 **Stuck:** a delta that survives two fix attempts stays in the report with what was tried,
 and you stop working on it. Ask the user if it blocks the others. Never loop past the cap.
@@ -190,15 +203,16 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 >
 > List each region you checked, with "no delta" when it's clean.
 >
-> **Hot bands** per width (image px; divide by scale for CSS px): `<w>: <bands>`, one line
+> **Hot bands** per width (y-ranges in image px): `<w>: <bands>`, one line
 > per width. Explain every band.
 >
 > Output a table with columns: width | region | element | Figma | render | severity
 > (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
 > don't propose code.
->
-> **Only after your own table:** last round's open deltas were `<list>`. Mark each one
-> fixed, still open, or worse.
+
+**Once its table is back**, send the same reader last round's open deltas and have it mark each
+fixed, still open, or worse. Keep them out of the brief: a reader that has seen the list looks
+for the list. If your harness can't continue a subagent, give a second one the list and tiles.
 
 ## Servers
 
@@ -226,7 +240,8 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
   `--theme-app-extension-port` changes it). It proxies the dev store's storefront with your
   local blocks and assets. Capture that URL like a theme dev URL.
 - The host theme is set by `--theme`; otherwise it is the dev store's live theme.
-- Dev stores are password-protected, so the preview needs the store password.
+- Dev stores are password-protected. Start `app dev` with `--store-password <pw>`, or it may
+  stop to ask; its local server then signs in for you.
 - **An app block renders only where it has been added to a template on that host theme.**
   If it isn't on the page, ask the user to add it in the theme editor or to name a page
   that has it. Don't chase a missing block.
@@ -242,13 +257,13 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 
 | Looks like | Usually is | Tell |
 | --- | --- | --- |
-| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces full-page shots to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
 | Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
 | Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
-| Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthRatio` ≠ 1, every band shifted equally |
+| Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
 
@@ -267,7 +282,8 @@ text, stray layers) go in the report as notes for the designer.
 Write it to `<ws>/REPORT.md` as well as returning it, so the triaged result outlives the chat.
 
 One table per section with columns: breakpoint | delta | severity | outcome. The outcome
-is one of: fixed in round N, remaining (design call / stuck / out of scope), or artifact.
+is one of: fixed in round N, remaining (design call / stuck / out of scope / not attempted: round
+cap or preview), or artifact.
 Below the tables:
 - rounds used;
 - sections visually unverified, and why;
