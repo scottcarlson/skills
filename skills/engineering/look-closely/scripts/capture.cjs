@@ -309,6 +309,7 @@ async function missingImages(root) {
     .flatMap((e) => [getComputedStyle(e), ...['::before', '::after'].map((which) => getComputedStyle(e, which)).filter(painted)]);
   // data: can't fail to arrive, and # points at an SVG mask in the page.
   const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  for (const v of [root, ...root.querySelectorAll('video')]) if (v.poster && v.checkVisibility({ visibilityProperty: true })) urls.add(v.poster);
   const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
     Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
     setTimeout(r, 5000, src);
