@@ -100,7 +100,7 @@ function measure(root) {
       .replace(/color\(srgb ([\w.+-]+) ([\w.+-]+) ([\w.+-]+)(?: \/ ([\d.e+-]+))?\)/g, (_, r, g, b, a) => `rgba(${[r, g, b].map(byte).join(', ')}${a === undefined ? '' : `, ${a}`})`)
       .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
         '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
-  const clear = (c) => /[,/] 0\)$/.test(c); // alpha 0, however the colour is written
+  const clear = (c) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c); // alpha 0, however it's written. Not rgb(0, 0, 0): that's black
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
