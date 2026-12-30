@@ -73,7 +73,8 @@ access, use each 1x PNG's pixel width instead.
   visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
-  - text and background colour as hex, with any opacity as `#rrggbb/75%`;
+  - text and background colour as hex, with the fill's own opacity as `#rrggbb/75%`;
+  - layer opacity, multiplied by that of every group around it;
   - padding, gap and margins;
   - width and height;
   - radius, border and shadow;
@@ -154,10 +155,11 @@ numbers.
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking; any
-  difference in font family or weight, colour, border style, shadow or case. A fill, border or shadow
+  value. Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking; >1 point on
+  opacity; any difference in font family or weight, colour, border style, shadow or case. A fill, border or shadow
   missing from an element's own row may be on its `::before` or `::after` row. A row's `opacity` is
-  the element's own times its ancestors': set it against the Figma layer's opacity, or the `/75%` on its fill. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  the element's own times its ancestors': set it against the layer opacity in `SPEC.md`, and
+  a colour's `/75%` against the fill's. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
 - Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
   Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
