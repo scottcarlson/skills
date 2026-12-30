@@ -140,10 +140,12 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   decides what the shot is worth:
   - **Invalid.** Fix the cause and recapture: the wrong store or theme; no `Shopify.shop`; an HTTP error (except a 404
     when the 404 page is the design); the password page, a redirect or a dropped parameter; a page
-    that reloaded mid-capture; nothing captured; an element clipped, cut off or off the page; content still loading,
+    that reloaded mid-capture; nothing captured, unless the section is missing, hidden or 0px (next); an element clipped, cut off or off the page; content still loading,
     unless the request the warning names isn't the section's.
-  - **Recapture once.** A blank, empty or 0px element, or an image that didn't load. The same again
-    means the page really renders that way: triage it as a delta.
+  - **Recapture once.** A missing, hidden, blank, empty or 0px section, or an image that didn't load.
+    For a missing one, check the selector against the page's HTML first. The same again means the page
+    really renders that way: triage it as a delta. An app block nobody has placed isn't one: see
+    [Servers](#servers).
   - **A caveat.** Anything else. The shot stands, and the warning says what not to trust in it.
 - The viewport is 900px tall unless you pass `--height`. A section sized by the viewport (a drawer, a
   modal, a full-height hero) needs its frame's height, or it measures wrong with correct CSS. A run
