@@ -66,7 +66,7 @@ async function resolveOrigin(url) {
     req.pipe(up);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}`;
+  const proxied = `http://127.0.0.1:${server.address().port}${u.pathname}${u.search}${u.hash}`;
   return { url: proxied, close: () => server.close() };
 }
 
