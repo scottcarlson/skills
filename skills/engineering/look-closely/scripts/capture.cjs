@@ -317,22 +317,10 @@ async function shoot(o) {
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
   try {
-    for (const width of widths) {
-      // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
-      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
-      // a gutter makes a 393 capture render at 383.)
-      const mobile = width < 768;
-      const ctx = await browser.newContext({
-        viewport: { width, height },
-        deviceScaleFactor: scale,
-        hasTouch: mobile,
-        userAgent: UA,
-        reducedMotion: 'reduce',
-      });
-      const page = await ctx.newPage();
+    const capture = async (page, shot, width) => {
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
-      const shot = { width, status: res && res.status(), warnings: [] };
-      meta.shots.push(shot);
+      shot.status = res && res.status();
+      await page.evaluate(() => { window.__lookClosely = true; }); // gone if the page reloads, or a click loads a new one
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       const [asked, landed] = [new URL(origin.url), new URL(page.url())];
       const gate = (u) => /\/password\/?$/.test(u.pathname);
@@ -348,8 +336,7 @@ async function shoot(o) {
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
-        await ctx.close();
-        continue;
+        return;
       }
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
@@ -381,14 +368,11 @@ async function shoot(o) {
       };
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
-      await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
-      const stayed = () => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
       const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
       // A modal <dialog> keeps the rest of the page inert however well it's hidden: every step would time out.
       if (steps.length && o.hide && (await page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.matches(':modal')), o.hide))) {
         shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
-        await ctx.close();
-        continue;
+        return;
       }
       // What a step fetches (a cart drawer, a variant's section) isn't on the page until it arrives. Not other
       // origins: analytics and chat widgets never go quiet.
@@ -398,19 +382,15 @@ async function shoot(o) {
       for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => pending.delete(r));
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
-        if (!(await stayed())) break;
-        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed()) throw e; });
+        if (!(await stayed(page))) break;
+        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed(page)) throw e; });
       }
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
-        if (await stayed()) await page.waitForTimeout(800);
+        if (await stayed(page)) await page.waitForTimeout(800);
         for (let i = 0; i < 40 && pending.size; i++) await page.waitForTimeout(250);
         if (pending.size) shot.warnings.push(`still loading 10s after the last step: ${[...pending].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
-        if (!(await stayed())) {
-          shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
-          await ctx.close();
-          continue;
-        }
+        if (!(await stayed(page))) return;
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
@@ -504,6 +484,32 @@ async function shoot(o) {
           shot.png = file;
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
+      }
+    };
+    const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
+    for (const width of widths) {
+      // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
+      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
+      // a gutter makes a 393 capture render at 383.)
+      const mobile = width < 768;
+      const ctx = await browser.newContext({
+        viewport: { width, height },
+        deviceScaleFactor: scale,
+        hasTouch: mobile,
+        userAgent: UA,
+        reducedMotion: 'reduce',
+      });
+      const page = await ctx.newPage();
+      const shot = { width, status: null, warnings: [] };
+      meta.shots.push(shot);
+      // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.
+      await capture(page, shot, width).catch(async (e) => { if (shot.status === null || /crashed|closed/.test(e.message) || (await stayed(page))) throw e; });
+      // `theme dev` reloads the page when a file syncs, which undoes --hide and everything else done to the page.
+      if (!(await stayed(page))) {
+        for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${width}.${ext}`), { force: true });
+        delete shot.png;
+        const now = new URL(page.url());
+        shot.warnings.push(`the page reloaded, or left for another, during the capture (now at ${now.origin === new URL(origin.url).origin ? now.pathname : now.href}): nothing captured or measured. If a click did it, shoot that URL directly; if not, recapture`);
       }
       await ctx.close();
     }
