@@ -91,6 +91,32 @@ async function resolveOrigin(url) {
   return { url: proxied, close: () => server.close() };
 }
 
+// Added to every page: which box clips an element, for the measurements and the crop alike.
+function addBoxes() {
+  const flat = /^(contents|inline)$/; // no box of its own
+  window.__lookCloselyBoxes = {
+    // The parent, or for an absolute or fixed element its containing block. That can be an ancestor with a transform or
+    // containment (forcePaint adds some), positioned or not. null is the page or the viewport.
+    container(el, up = (n) => n.parentElement) {
+      const { position } = getComputedStyle(el);
+      let box = up(el);
+      if (!/^(absolute|fixed)$/.test(position)) return box;
+      for (; box; box = up(box)) {
+        const cs = getComputedStyle(box);
+        if (position === 'absolute' && cs.position !== 'static') break;
+        if (flat.test(cs.display)) continue;
+        if (['transform', 'translate', 'rotate', 'scale', 'perspective', 'filter', 'backdropFilter'].some((k) => cs[k] !== 'none')) break;
+        if (/layout|paint|strict|content/.test(cs.contain) || /transform|translate|rotate|scale|perspective|filter|contain/.test(cs.willChange)) break;
+      }
+      return box;
+    },
+    clips(box, axis) {
+      const cs = getComputedStyle(box);
+      return !flat.test(cs.display) && (cs[`overflow${axis}`] !== 'visible' || /paint|strict|content/.test(cs.contain));
+    },
+  };
+}
+
 // Runs in the page: visible elements under root, with the values a design spec states, and the fonts they
 // name that aren't what the browser painted.
 function measure(root) {
@@ -173,21 +199,14 @@ function measure(root) {
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
   const windows = new Map();
+  const boxes = window.__lookCloselyBoxes;
   const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
-    let box = el.parentElement;
-    if (/^(absolute|fixed)$/.test(cs.position)) {
-      if ('offsetParent' in el) box = el.offsetParent;
-      else if (cs.position === 'fixed') box = null; // an <svg> has no offsetParent
-      else for (let b; box && (b = getComputedStyle(box)) && b.position === 'static' && b.transform === 'none'; ) box = box.parentElement;
-    }
-    const [left, top, right, bottom] = windows.get(box) ?? [-Infinity, -Infinity, Infinity, Infinity];
-    // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
-    const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
+    const [left, top, right, bottom] = windows.get(boxes.container(el)) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    const clips = (axis) => el !== document.body && boxes.clips(el, axis); // the page's own overflow belongs to the viewport
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
     const inner = [
       clips('X') ? Math.max(left, x0) : left,
@@ -503,20 +522,14 @@ async function shoot(o) {
           hide(document.body);
           const r = t.getBoundingClientRect();
           // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
-          let cut, from; // from: an absolute box is clipped only from its containing block up
-          for (let n = t, p = up(t); p && !cut && p !== document.body && p !== document.documentElement; n = p, p = up(p)) {
-            const pos = n.nodeType === 1 && getComputedStyle(n).position;
-            if (pos === 'fixed') break; // the viewport's to clip, not an ancestor's
-            if (pos === 'absolute') from = n.offsetParent;
-            if (from && p !== from) continue;
-            from = null;
-            if (p.nodeType !== 1) continue;
-            const cs = getComputedStyle(p);
-            if (/^(contents|inline)$/.test(cs.display)) continue; // no box of its own to clip with
+          let cut;
+          const boxes = window.__lookCloselyBoxes;
+          const parent = (n) => { do n = up(n); while (n && n.nodeType !== 1); return n; }; // past a shadow root
+          for (let p = boxes.container(t, parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, parent)) {
             const b = p.getBoundingClientRect();
             const [x0, y0] = [b.left + p.clientLeft, b.top + p.clientTop];
-            const overX = cs.overflowX !== 'visible' && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
-            const overY = cs.overflowY !== 'visible' && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
+            const overX = boxes.clips(p, 'X') && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
+            const overY = boxes.clips(p, 'Y') && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
             if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
           }
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
@@ -550,6 +563,7 @@ async function shoot(o) {
         reducedMotion: 'reduce',
       });
       const page = await ctx.newPage();
+      await page.addInitScript(addBoxes);
       const shot = { width, status: null, warnings: [] };
       meta.shots.push(shot);
       // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.
