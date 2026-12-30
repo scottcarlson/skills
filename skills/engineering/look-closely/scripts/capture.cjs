@@ -179,7 +179,10 @@ function rails(root) {
 // painting. Force them (only `auto`: `hidden`/until-found must stay hidden), but keep the containment
 // `auto` gave them, or an absolute badge leaves its card and clipped overflow shows.
 function forcePaint(root) {
-  for (const el of [root, ...root.querySelectorAll('*')]) {
+  // Ancestors too: a click can scroll the target off screen, and an `auto` box around it then stops painting it.
+  const around = [];
+  for (let n = root.parentElement; n; n = n.parentElement) around.push(n);
+  for (const el of [...around, root, ...root.querySelectorAll('*')]) {
     const { contentVisibility, contain } = getComputedStyle(el);
     if (contentVisibility !== 'auto') continue;
     const tokens = contain.split(' ').filter((t) => t !== 'none');
