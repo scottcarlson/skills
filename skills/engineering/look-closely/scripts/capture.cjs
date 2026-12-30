@@ -446,6 +446,9 @@ async function shoot(o) {
       const wanted = asked.searchParams.get('preview_theme_id');
       const swapped = Boolean(wanted && (themeId || shot.shop) && String(themeId) !== wanted);
       if (swapped) shot.warnings.push(`asked for theme ${wanted}, but ${themeId ? `the store served ${themeId}: deleted, or a wrong id?` : "the page doesn't say which theme it is"}`);
+      // A myshopify.com address names its store, and `shop` is always one, even on the store's own domain.
+      const elsewhere = Boolean(shot.shop && /\.myshopify\.com$/.test(asked.hostname) && shot.shop.toLowerCase() !== asked.hostname);
+      if (elsewhere) shot.warnings.push(`asked for ${asked.hostname}, but ${shot.shop} answered: a different store, or a renamed one. If it's the right one, use that address`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
@@ -453,7 +456,7 @@ async function shoot(o) {
       }
       const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
       // The same selector can press a different control there, on a store with live data.
-      if (steps.length && (moved || dropped.length || swapped || !shot.shop)) {
+      if (steps.length && (moved || dropped.length || swapped || elsewhere || !shot.shop)) {
         shot.warnings.push('no --click or --hover was run, because this looks like the wrong page: nothing captured or measured');
         return;
       }
