@@ -13,7 +13,7 @@ image reader on a fixed checklist, and computed styles checked against Figma spe
 recaptures, for up to 5 compare rounds. A bundled `scripts/capture.cjs` handles the capture traps that
 past runs kept relearning.
 
-- `look-closely` — new; model-invocable, so overnight runs and other skills can call it
+- `look-closely` — new; model-invocable, so overnight runs and other skills can call it, and it never stops to ask when unattended
 - `setup-scott-carlson-skills` — prerequisite table lists Playwright and `look-closely`'s use of the Figma MCP
 
 ## 2026-12-03

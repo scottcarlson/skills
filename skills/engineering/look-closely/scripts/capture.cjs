@@ -130,13 +130,17 @@ async function shoot(o) {
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
-      await page.evaluate(async () => {
+      await page.evaluate(async (fullPage) => {
         const step = innerHeight * 0.8;
         for (let y = 0; y < document.body.scrollHeight; y += step) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
+        // A full-page shot is taken from the top, where off-screen content-visibility:auto blocks
+        // skip painting again: force those (only those; `hidden`/until-found must stay hidden).
+        // This also drops their paint clipping, so overflow is judged from --selector captures.
+        if (fullPage) for (const el of document.querySelectorAll('*')) if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
         scrollTo(0, 0);
         await document.fonts.ready;
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
-      });
+      }, !o.selector);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
@@ -144,10 +148,13 @@ async function shoot(o) {
       const shot = { width, status: res && res.status(), warnings: [] };
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
+      let found = true;
       if (o.selector) {
         const loc = page.locator(o.selector).filter({ visible: true }).first();
-        if (!(await loc.count())) shot.warnings.push(`no visible match for ${o.selector}`);
+        found = (await loc.count()) > 0;
+        if (!found) shot.warnings.push(`no visible match for ${o.selector}: nothing captured or measured`);
         else {
           await loc.scrollIntoViewIfNeeded();
           await page.waitForTimeout(1500);
@@ -169,7 +176,11 @@ async function shoot(o) {
         await page.waitForTimeout(1000);
         await page.screenshot({ path: file, fullPage: true });
       }
-      fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(await page.evaluate(measure, o.selector || null), null, 1));
+      if (found) {
+        const rows = await page.evaluate(measure, o.selector || null);
+        if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
+        fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
+      }
       if (fs.existsSync(file)) shot.png = file;
       meta.shots.push(shot);
       await ctx.close();

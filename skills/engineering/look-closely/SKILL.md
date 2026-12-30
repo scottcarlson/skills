@@ -31,17 +31,20 @@ unverified. Map each Figma section to a CSS selector on the page, e.g.
 `#shopify-section-<id>` or the block's wrapper. Capture section by section. A full-page
 image read misses things.
 
-**Workspace (`<ws>`).** If the task has a ticket dir, use `look-closely/` inside it.
-Otherwise use `<repo>/.ig.look-closely/<slug>/`. Confirm it's gitignored with
-`git check-ignore`. Never use `/tmp`, because the user may be on a host that can't open it.
+**Workspace (`<ws>`).** If the caller names a workspace, use it. Otherwise, if the task has
+a ticket dir, use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
+Inside a repo, confirm it's gitignored with `git check-ignore`. Never use `/tmp`, because the
+user may be on a host that can't open it.
 
 ```
 <ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/round-N/{captures, diffs, tiles, DELTAS.md}
 ```
 
-**Figma onto disk, once.** Parse fileKey and node ids from the URL, and call the Figma MCP as
-its own server instructions direct. Each frame's width, from `get_metadata`, is that
-breakpoint's capture width.
+**Figma onto disk, once.** If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
+where the caller says, use them and skip Figma. A planning session can run this step ahead of
+an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
+and call the Figma MCP as its own server instructions direct. Each frame's width, from
+`get_metadata`, is that breakpoint's capture width.
 
 - **PNGs.** Export at 1x through REST:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
@@ -63,9 +66,18 @@ breakpoint's capture width.
   - icon size.
 
   Take copy from design context, not layer names, which go stale. Record the file's
-  `lastModified`; hi-fi frames get moved and edited.
+  `last_touched_at` from `GET /v1/files/<key>/meta` (same header; the full file endpoint
+  returns 403 on export-locked files). Hi-fi frames get moved and edited, so when reusing an
+  existing `SPEC.md` with Figma reachable, refresh it if that timestamp has moved.
 
 **The server.** Find it; don't assume it. See [Servers](#servers).
+
+**Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
+never block. Wherever this skill says to ask, put the question in the report and carry on. A
+section that needs the user (an app block not yet placed, screenshots only they can take) is
+**visually unverified**. Never create themes; use the server, theme and workspace the caller
+gives you. Without subagents, run the eyes and numbers passes yourself and say so. If no server
+can be started, mark every section visually unverified and return.
 
 ## The loop — round N (N ≤ 5)
 
@@ -99,8 +111,10 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 
 - **Eyes.** Use the image-reading tier: `exhaustive-reasoner` where defined, otherwise the
   strongest available model. It reads images only and never edits. Use a *new* agent every
-  round, so it isn't anchored on last round's verdicts. Brief it with
-  [the reader brief](#reader-brief).
+  round, so it isn't anchored on last round's verdicts. One reader covers every width of one
+  section. Brief it with [the reader brief](#reader-brief). From round 2, still capture,
+  compose and measure every section, but send readers only to sections with open deltas or
+  whose hot bands changed; the rest carry last round's verdict.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
   value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
@@ -148,10 +162,10 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 
 ## Reader brief
 
-> Compare Figma (reference) with the render for section `<s>` at `<w>px`. Read every file
-> you're given: the two full images, the `-diff.png` (bright pixels mean the images differ)
-> and every tile (Figma on the left of the magenta bar, render on the right, native
-> resolution). Name each file you read.
+> Compare Figma (reference) with the render for section `<s>` at each of `<widths>`. Read
+> every file you're given, per width: the two full images, the `-diff.png` (bright pixels
+> mean the images differ) and every tile (Figma on the left of the magenta bar, render on
+> the right, native resolution). Name each file you read.
 >
 > **Pass 1, at a glance:** what's obviously different? Missing or extra elements, order,
 > layout, colour blocks, sizes, line wrapping. Big things first.
@@ -170,9 +184,10 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 >
 > List each region you checked, with "no delta" when it's clean.
 >
-> **Hot bands** (image px; divide by scale for CSS px): `<bands>`. Explain every band.
+> **Hot bands** per width (image px; divide by scale for CSS px): `<w>: <bands>`, one line
+> per width. Explain every band.
 >
-> Output a table with columns: region | element | Figma | render | severity
+> Output a table with columns: width | region | element | Figma | render | severity
 > (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
 > don't propose code.
 >
@@ -217,15 +232,11 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
   pages that the script can't reach. Ask the user for screenshots at the frame width. Then
   run the same compose → read → fix loop; the user recaptures each round.
 
-**Unattended (called by another skill, nobody to ask):** never block, and never create
-themes; use the server or theme the caller gives you. If no server can be started, record each section as **visually unverified** and
-return.
-
 ## Artifacts: check before fixing
 
 | Looks like | Usually is | Tell |
 | --- | --- | --- |
-| Blank carousel or section | `content-visibility` / lazy load left it unpainted | 0px height warning; the script already scrolls through, so recapture |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | 0px height warning. The script scrolls everything into view and forces full-page shots to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
 | Old design still showing | change not synced yet, or upload rejected | served CSS lacks the new rule |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |

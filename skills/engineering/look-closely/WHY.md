@@ -43,6 +43,11 @@ The reader starts with an at-a-glance pass, because the obvious misses happened 
 readers were deep in details. It also sees last round's list only *after* writing its own,
 so it isn't anchored on it.
 
+The reader is also the expensive channel. Four sections at three widths for five rounds would
+be 60 reads, so one reader covers every width of a section, and from round 2 only sections
+with open deltas or moved hot bands get one. Pixels and numbers still run on every section,
+so a fix that breaks a neighbour still shows up as a changed band.
+
 ## Why the helper script
 
 Every capture trap was found the hard way and fixed in throwaway scratch scripts that were
