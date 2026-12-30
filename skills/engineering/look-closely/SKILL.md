@@ -40,7 +40,7 @@ unverified. Map each Figma section to a CSS selector on the page, e.g.
 image read misses things.
 
 **Workspace (`<ws>`).** If the caller names a workspace, use it. Otherwise, if the task has
-a ticket dir, use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
+a ticket dir (`.ig.jira-tickets/<id-lowercased>-*/` at the repo root), use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
 Inside a repo, confirm it's gitignored with `git check-ignore`; if it isn't, add it to the file
 `git rev-parse --git-path info/exclude` names, not to `.gitignore`. Never use `/tmp`, because the
 user may be on a host that can't open it.
