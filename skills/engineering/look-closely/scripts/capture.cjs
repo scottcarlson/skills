@@ -417,15 +417,18 @@ async function shoot(o) {
     const capture = async (page, shot, width) => {
       // What the page fetches (recommendations on scroll, a cart drawer on click) isn't there until it arrives. Not
       // other origins, or the pixels Shopify runs in iframes: analytics and chat widgets never go quiet.
-      const [pending, late] = [new Set(), new Set()];
+      const [pending, late, loading] = [new Set(), new Set(), new Set()]; // `loading` is what holds up the load event
       page.on('request', (r) => /^(fetch|xhr)$/.test(r.resourceType()) && r.frame() === page.mainFrame() && pending.add(r));
-      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => (pending.delete(r), late.delete(r)));
+      page.on('request', (r) => /^(document|stylesheet|script|image|font|media)$/.test(r.resourceType()) && loading.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => [pending, late, loading].forEach((set) => set.delete(r)));
       const quiet = async (seconds) => {
         const own = () => [...pending].filter((r) => new URL(r.url()).origin === new URL(page.url()).origin);
         for (let i = 0; i < seconds * 4 && own().length && (await stayed(page)); i++) await page.waitForTimeout(250);
         for (const r of own()) (pending.delete(r), late.add(r)); // or the next wait repeats this one for a long poll
       };
-      const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      const res = await page.goto(origin.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      // One image or third-party script that never answers holds up `load` for good: carry on, and name it below.
+      await page.waitForLoadState('load', { timeout: 30000 }).catch(() => loading.forEach((r) => late.add(r)));
       shot.status = res && res.status();
       await page.evaluate(() => { window.__lookClosely = true; }); // gone if the page reloads, or a click loads a new one
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
@@ -545,7 +548,7 @@ async function shoot(o) {
       const found = await target.count();
       const boxless = found && (await target.evaluate((t) => getComputedStyle(t).display === 'contents'));
       const settled = found && !boxless && (await settle());
-      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url())).map((u) => (u.origin === new URL(page.url()).origin ? '' : u.host) + u.pathname).join(', ')}. The shot may show a placeholder`);
       if (!found) {
         const shown = await page.locator(o.selector).evaluateAll((all) => all.map((e) => e.checkVisibility({ visibilityProperty: true })));
         const why = !shown.length ? `nothing on the page matches ${o.selector}` : `${o.selector} is on the page but ${shown.some(Boolean) ? '0px tall or wide' : 'hidden'}`;
