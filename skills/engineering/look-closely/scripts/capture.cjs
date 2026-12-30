@@ -398,18 +398,23 @@ async function shoot(o) {
       }
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
-      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
-      // Checked twice: the wait can bring in more text, and with it a font that never arrives.
-      else if (!(await page.evaluate(fontsReady)) || (await page.waitForTimeout(o.selector ? 1500 : 1000), !(await page.evaluate(fontsReady))))
-        shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
-      else {
-        const missing = await target.evaluate(missingImages);
-        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
+      let missing;
+      // The wait, a late image and a finished transition can each bring in more text, and with it a new font.
+      const settle = async () => {
+        if (!(await page.evaluate(fontsReady))) return false;
+        await page.waitForTimeout(o.selector ? 1500 : 1000);
+        missing = await target.evaluate(missingImages);
         // The CSS above stops CSS animations. Finish script-driven ones, or cancel them if endless, and transitions:
         // that fires transitionend, which a script may be waiting for before it shows the next panel.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
+        return page.evaluate(fontsReady);
+      };
+      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
+      else {
+        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const { rows, fonts } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
