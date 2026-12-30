@@ -89,22 +89,27 @@ access, use each 1x PNG's pixel width instead.
   files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
-**The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
-serves contains the change under test: work in an unmerged PR isn't on the base branch, and
-you'd be comparing the old version. Any storefront URL works as a target, including a theme preview
-(`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
-stdout shows that id. On a password-protected store that URL lands on the password page, and
-the script can't sign in: use supplied screenshots. A fix reaches a preview only once it is pushed to that theme, so without
-that, stop after one compare.
+**The server.** Find it; don't assume it. See [Servers](#servers).
+
+- Confirm the build it serves contains the change under test: work in an unmerged PR isn't on the
+  base branch, and you'd be comparing the old version.
+- Any storefront URL works as a target, including a theme preview
+  (`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
+  stdout shows that id. A fix reaches a preview only once it is pushed to that theme.
+- On a password-protected store a preview lands on the password page, and the script can't sign in:
+  use supplied screenshots.
 
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
-never block. Wherever this skill says to ask, put the question in the report and carry on. A
-section that needs the user (an app block not yet placed, screenshots only they can take) is
-**visually unverified**. Use the server, theme and workspace the caller gives you. Start a server
-only on a theme the caller names (`--theme <id>`), and never create a theme. Without subagents, run the eyes and numbers passes yourself and say so. With
-no server and no preview URL, compare any screenshots the caller supplied, once, and mark the
-other sections visually unverified. With no Figma reference, mark them all unverified and return.
-If a capture is still invalid after two retries, mark its section unverified and move on.
+never block.
+
+- Wherever this skill says to ask, put the question in the report and carry on.
+- Use the server, theme and workspace the caller gives you. Start a server only on a theme the
+  caller names (`--theme <id>`), and never create a theme.
+- A section that needs the user (an app block not yet placed, screenshots only they can take) is
+  **visually unverified**. So is one whose capture is still invalid after two retries: move on.
+- With no server and no preview URL, compare any screenshots the caller supplied and mark the other
+  sections visually unverified. With no Figma reference, mark them all unverified and return.
+- Without subagents, run the eyes and numbers passes yourself and say so.
 
 ## The loop — round N (N ≤ 5)
 
@@ -161,14 +166,14 @@ numbers.
   compose and measure every section. A section carries last round's verdict, with no reader,
   only if that verdict was clean and every width's PNG is byte-identical to last round's
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
-- **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
-  `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking; >1 point on
-  opacity; any difference in font family or weight, colour, border style, shadow or case. A fill, border or shadow
-  missing from an element's own row may be on its `::before` or `::after` row. A row's `opacity` is
-  the element's own times its ancestors': set it against the layer opacity in `SPEC.md`, and
-  a colour's `/75%` against the fill's. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
-  this pass and say so in the report.
+- **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each `<s>-<w>.json`. It
+  returns one row per mismatch: element, property, Figma value, rendered value. With no `SPEC.md`, or
+  for supplied screenshots (no JSON), skip this pass and say so in the report.
+  - Tolerances: >1px on sizes, line-height, spacing, radius and border width; >0.2px on tracking;
+    >1 point on opacity; any difference in font family or weight, colour, border style, shadow or case.
+  - A row's `opacity` is the element's own times its ancestors': set it against the layer opacity in
+    `SPEC.md`, and a colour's `/75%` against the fill's.
+  - A fill, border or shadow missing from an element's own row may be on its `::before` or `::after` row.
 - Subagents return text. Open each one's prompt, the Figma step's too, by telling it to call the
   Skill tool with `"terse"`. The files it read, the regions it checked, the delta table and
   exact values stay in full. You write `round-N/DELTAS.md` with the union of both.
@@ -207,6 +212,8 @@ numbers.
 **Stop when** any of these is true:
 - a round leaves nothing to fix: no real major or minor delta at any breakpoint that isn't
   already stuck;
+- the render can't change between rounds: a theme preview nobody pushes to, or supplied screenshots
+  nobody will retake. Stop after one compare;
 - round 5's compare is done. Never fix after the last compare, because that fix would go
   unverified.
 
