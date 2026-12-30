@@ -390,6 +390,12 @@ async function shoot(o) {
         await ctx.close();
         continue;
       }
+      // What a step fetches (a cart drawer, a variant's section) isn't on the page until it arrives. Not other
+      // origins: analytics and chat widgets never go quiet.
+      const pending = new Set();
+      const own = (r) => /^(fetch|xhr)$/.test(r.resourceType()) && new URL(r.url()).origin === new URL(page.url()).origin;
+      page.on('request', (r) => own(r) && pending.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => pending.delete(r));
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed())) break;
@@ -398,6 +404,8 @@ async function shoot(o) {
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
         if (await stayed()) await page.waitForTimeout(800);
+        for (let i = 0; i < 40 && pending.size; i++) await page.waitForTimeout(250);
+        if (pending.size) shot.warnings.push(`still loading 10s after the last step: ${[...pending].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
         if (!(await stayed())) {
           shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
           await ctx.close();
