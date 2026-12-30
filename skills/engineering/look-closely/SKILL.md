@@ -45,9 +45,9 @@ user may be on a host that can't open it.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
-where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
-file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
-check, reuse both and report their freshness as unverified. A planning session can run this
+where the caller says, reuse them as a pair. First check that the file key and node ids in
+`SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
+hasn't moved. Redo both if either differs. If you can't check, reuse both and report their freshness as unverified. A planning session can run this
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
@@ -73,9 +73,10 @@ access, use each 1x PNG's pixel width instead.
   - radius, border and shadow;
   - icon size.
 
-  Take copy from design context, not layer names, which go stale. Record the file's
-  `last_touched_at` from `GET /v1/files/<key>/meta` (same header; the full file endpoint
-  returns 403 on export-locked files). Hi-fi frames get moved and edited, and a later run
+  Take copy from design context, not layer names, which go stale. At the top, record the file
+  key, each frame's node id and width, and the file's `last_touched_at`. That comes from
+  `GET /v1/files/<key>/meta` (same header; the full file endpoint returns 403 on export-locked
+  files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
