@@ -206,7 +206,7 @@ async function shoot(o) {
         const clip = o.selector && (await target.evaluate((t) => {
           for (const el of document.querySelectorAll('body *')) {
             const pos = getComputedStyle(el).position;
-            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('visibility', 'hidden', 'important');
+            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
           }
           const r = t.getBoundingClientRect();
           return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
