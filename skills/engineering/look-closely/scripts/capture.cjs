@@ -448,6 +448,7 @@ async function shoot(o) {
         return page.evaluate(fontsReady);
       };
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (await target.evaluate((t) => getComputedStyle(t).display === 'contents')) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
       else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
