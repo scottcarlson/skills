@@ -1,6 +1,6 @@
 ---
 name: look-closely
-description: "Visual QA loop against a hi-fi Figma design: capture the running Shopify dev server (`shopify theme dev`, or `shopify app dev` theme app extension blocks), diff each section against its Figma frames, fix, recapture — up to 5 rounds. Use when matching UI to Figma or checking a UI change against the design."
+description: "Visual QA loop against a hi-fi Figma design: capture the running Shopify dev server (`shopify theme dev`, or `shopify app dev` theme app extension blocks), diff each section against its Figma frames, fix, recapture — up to 5 rounds. Use when matching a Shopify theme or app block to Figma, or checking a change to one against the design."
 argument-hint: "<figma-url> [page path or URL] [section selector]"
 ---
 
