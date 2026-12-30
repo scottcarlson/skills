@@ -43,8 +43,10 @@ user may be on a host that can't open it.
 ```
 
 **Figma onto disk, once.** If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
-where the caller says, use them and skip Figma. A planning session can run this step ahead of
-an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
+where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
+file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
+check, reuse both and report their freshness as unverified. A planning session can run this
+step ahead of an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
 and call the Figma MCP as its own server instructions direct. Each frame's width, from
 `get_metadata`, is that breakpoint's capture width.
 
@@ -69,8 +71,8 @@ and call the Figma MCP as its own server instructions direct. Each frame's width
 
   Take copy from design context, not layer names, which go stale. Record the file's
   `last_touched_at` from `GET /v1/files/<key>/meta` (same header; the full file endpoint
-  returns 403 on export-locked files). Hi-fi frames get moved and edited, so when reusing an
-  existing `SPEC.md` with Figma reachable, refresh it if that timestamp has moved.
+  returns 403 on export-locked files). Hi-fi frames get moved and edited, and a later run
+  checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
 serves contains the change under test: work in an unmerged PR isn't on the base branch, and
