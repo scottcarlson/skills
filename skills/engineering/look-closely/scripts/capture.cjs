@@ -404,8 +404,11 @@ async function shoot(o) {
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       // A modal <dialog> keeps the rest of the page inert however well it's hidden: every step would time out.
-      if (steps.length && o.hide && (await page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.matches(':modal')), o.hide))) {
-        shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
+      if (steps.length && o.hide && (await page.evaluate((s) => {
+        const open = (n) => n.matches?.(':modal') || (n.shadowRoot && open(n.shadowRoot)) || [...n.children].some(open);
+        return [...document.querySelectorAll(s)].some(open);
+      }, o.hide))) {
+        shot.warnings.push('--hide covers an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
         return;
       }
       for (const [act, sel] of steps) {
