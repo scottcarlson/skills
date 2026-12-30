@@ -234,7 +234,7 @@ function measure(root) {
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
     // A floating label hides the placeholder and shows its own text instead.
     const hint = field && !el.value && el.placeholder && getComputedStyle(el, '::placeholder');
-    const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
+    const hinted = hint && hint.opacity !== '0' && !clear(hint.webkitTextFillColor);
     const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : texts(el).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const painted = contents ? {} : paint(cs);
@@ -256,7 +256,7 @@ function measure(root) {
         px(parseFloat(ps.height) + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')),
       ];
       if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
-      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.color))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
+      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.webkitTextFillColor))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
     });
     const rounded = round(cs) && (clips('X') || clips('Y')); // the corners show on what it clips
     if (!ownText && !media && !Object.keys(painted).length && !spaced && !rounded && el !== root) {
@@ -274,7 +274,7 @@ function measure(root) {
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(px),
     };
     if (ownText || field) {
-      let color = hex(hinted ? hint.color : cs.color);
+      let color = hex((hinted ? hint : cs).webkitTextFillColor); // the same as `color` unless a theme sets it
       if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
       Object.assign(m, type(hinted ? hint : cs, ownText, color));
     }
