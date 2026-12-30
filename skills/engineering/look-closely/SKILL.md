@@ -51,7 +51,8 @@ user may be on a host that can't open it.
 ```
 
 A state is a section of its own, named `<section>-<state>` (`cart-open`) in both its Figma PNG and
-`--name`. A second shot under the same name replaces the first.
+`--name`. A second shot under the same name replaces the first. Save supplied screenshots under the
+same names.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
@@ -170,7 +171,8 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - Stdout lists the hot bands, `widthDelta` and `heightDelta` (render minus Figma, in px) and
   `widthRatio`.
 - Resolve a width warning first. The cause is a wrong selector, Figma export padding
-  (shadow or bleed), or a real width bug.
+  (shadow or bleed), or a real width bug. On a supplied screenshot, a `widthRatio` of 2 or 3 is a
+  Retina capture: scale it to 1x and compose again.
 
 **3. Read and measure in parallel**, with fresh subagents: one reader per section, one for the
 numbers.
