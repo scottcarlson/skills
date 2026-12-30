@@ -109,6 +109,9 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   page, so scope them to the section. For a modal, point `--selector` at the modal: fixed
   elements outside the target are hidden. Shoot a state that exists at only one breakpoint
   with that width alone; a missing trigger fails the whole run.
+- Previews and dev servers use the store's real backend. If the store has live data, trigger
+  only states that change nothing there (open, hover, expand). For anything that submits, use
+  a dev store or supplied screenshots.
 
 **2. Compose** each pair:
 
