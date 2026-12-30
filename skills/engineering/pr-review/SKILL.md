@@ -10,7 +10,7 @@ disable-model-invocation: true
 
 Takes an existing GitHub PR, reviews it (optionally sharpened by a JIRA ticket's full context), folds in GitHub Copilot's review comments, gets the combined findings peer-reviewed independently by Codex and, when available, Gemini Neon (Fable only as a fallback), then implements the survivors as one commit per change on a new branch and opens a follow-up PR **back into the original PR's branch** — with a description built to be skimmed in ten seconds, not read top to bottom.
 
-This creates a worktree, branches, commits, pushes, and opens a PR — all team-visible, hard-to-reverse actions. Confirm with me before the push/PR-creation step (see step 8); never run this end-to-end unattended.
+This creates a worktree, branches, commits, pushes, opens a PR, and replies to and resolves Copilot's threads — all team-visible, hard-to-reverse actions. Confirm with me before the push/PR-creation step (see step 9); never run this end-to-end unattended.
 
 ## Process
 
@@ -35,7 +35,7 @@ gh pr view <num> --json number,title,body,headRefName,baseRefName,headRepository
 gh pr diff <num>
 ```
 
-Note `headRefName` (the PR's branch — your new branch forks from here and your follow-up PR targets here, **not** `main`) and whether `headRepositoryOwner` differs from this repo's owner (a fork — flag this now, see the caveat in step 8). Completion: you can state the PR's title, branch, and diff in one sentence.
+Note `headRefName` (the PR's branch — your new branch forks from here and your follow-up PR targets here, **not** `main`) and whether `headRepositoryOwner` differs from this repo's owner (a fork — flag this now, see the caveat in step 9). Completion: you can state the PR's title, branch, and diff in one sentence.
 
 ### 3. Check for a GitHub Copilot review
 
@@ -98,7 +98,25 @@ gh api repos/{owner}/{repo}/pulls/<num>/comments --paginate
 gh api repos/{owner}/{repo}/pulls/<num>/reviews
 ```
 
-Filter both to the Copilot bot's entries. Record each inline comment's numeric `id` (and `path`/`line`) — step 9 replies to it by id. Review-level bodies from `/reviews` have no thread to reply to; track them by review `id` instead. For each Copilot comment, do your own sanity check before it joins the pile — read the referenced hunk yourself and form an independent view of whether it's right, overstated, or off-base. Add it to the combined findings list as its own entry, tagged `source: copilot`, alongside your `source: standards`/`source: spec` findings from step 5. Note your own preliminary verdict on each — this isn't the final word (the peer reviewers check it too in step 7), but don't forward a Copilot comment you already think is wrong without flagging that.
+Filter both to the Copilot bot's entries. Record each inline comment's numeric `id` (and `path`/`line`) — step 9 replies to it by id. Review-level bodies from `/reviews` have no thread to reply to or resolve; track them by review `id` instead.
+
+Step 9 also resolves each thread, which takes the thread's node id (`PRRT_…`), not the comment id. Look those up and record each one next to its comment id:
+
+```
+gh api graphql --paginate -F owner='{owner}' -F repo='{repo}' -F num=<num> -f query='
+query($owner:String!,$repo:String!,$num:Int!,$endCursor:String){
+  repository(owner:$owner,name:$repo){pullRequest(number:$num){
+    reviewThreads(first:100,after:$endCursor){
+      pageInfo{hasNextPage endCursor}
+      nodes{id isResolved resolutionReason viewerCanResolve comments(first:1){nodes{databaseId author{login}}}}
+    }}}}' --jq '.data.repository.pullRequest.reviewThreads.nodes[]
+  | select(.comments.nodes[0].author.login // "" | test("copilot";"i"))
+  | [.comments.nodes[0].databaseId,.id,.isResolved,.viewerCanResolve,.resolutionReason]|@tsv'
+```
+
+The columns are comment id, thread id, resolved, can resolve, and reason. Only threads Copilot started are listed; a Copilot comment that isn't there is a reply inside another thread, so it has no thread of its own to resolve. If the server rejects `resolutionReason` as an unknown field (possible on GitHub Enterprise Server), drop it here and in step 9, and tell me the threads will be resolved without a reason.
+
+For each Copilot comment, do your own sanity check before it joins the pile — read the referenced hunk yourself and form an independent view of whether it's right, overstated, or off-base. Add it to the combined findings list as its own entry, tagged `source: copilot`, alongside your `source: standards`/`source: spec` findings from step 5. Note your own preliminary verdict on each — this isn't the final word (the peer reviewers check it too in step 7), but don't forward a Copilot comment you already think is wrong without flagging that.
 
 Completion: one combined findings list, every entry tagged with its source (`standards`, `spec`, or `copilot`) and your preliminary take on the Copilot-sourced ones.
 
@@ -142,9 +160,15 @@ While reconciling, also assign each surviving finding a **category** — this is
 
 Collapse or rename these freely (e.g. skip Performance if nothing qualifies, or add a Testing category if gaps turned up) — the goal is categories that actually earn their keep for *this* PR, not a checklist to fill.
 
-For every Copilot comment that does **not** survive (dropped, or folded into another finding), keep a one-line **reason** written for the PR author — step 9 posts it as a reply. Copilot comments that survive map to the commit that fixes them.
+Give every Copilot comment a **disposition**. Step 9 posts it as a reply and resolves the thread with it:
 
-Completion: a final, reconciled list of findings you're actually going to fix, each tagged by source **and** category, with a one-line note on why it survived (or why you or a peer overrode it) — plus a **disposition for every Copilot comment**: fixed (commit SHA) or not acted on (reason).
+- **Addressed** — a commit from step 8 fixes it. If that commit doesn't get made, change the disposition.
+- **Won't Fix** — the comment is right, but we're choosing not to act: out of scope, intentional, not worth it.
+- **Incorrect** — the comment's claim is wrong: it doesn't reproduce, or the code already handles it.
+
+For Won't Fix and Incorrect, keep a one-line **reason** written for the PR author. A comment folded into another finding takes that finding's disposition, along with its commit or reason.
+
+Completion: a final, reconciled list of findings you're actually going to fix, each tagged by source **and** category, with a one-line note on why it survived (or why you or a peer overrode it) — plus a **disposition for every Copilot comment**: Addressed (by which finding's commit), Won't Fix (reason), or Incorrect (reason).
 
 ### 8. Implement the fixes — one commit per change
 
@@ -156,7 +180,7 @@ Completion: `git log origin/<baseRefName>..HEAD --oneline` shows exactly one com
 
 ### 9. Confirm, then push and open the follow-up PR
 
-**Stop here and show me:** the commit list from step 8, the drafted PR description (step 10), and the drafted Copilot replies (one line per comment: comment id → reply text). Wait for my go-ahead before pushing or opening anything — this is the team-visible, hard-to-reverse step.
+**Stop here and show me:** the commit list from step 8, the drafted PR description (step 10), and the drafted Copilot replies (one line per comment: comment id → disposition → reply text). My go-ahead covers resolving each thread with the disposition shown. Wait for it before pushing or opening anything — this is the team-visible, hard-to-reverse step.
 
 Once confirmed:
 
@@ -167,23 +191,42 @@ gh pr create --base <headRefName> --head review/pr-<num> --title "review(ai): �
 
 The title **always** starts with the literal prefix `review(ai): 🤖 ` followed by a short description of what the review changes (not the original PR's title copied verbatim, and never without the prefix).
 
-Then reply to Copilot on the original PR (see below) — this needs the follow-up PR's URL, so it comes after `gh pr create`.
+Then reply to Copilot on the original PR and resolve its threads (see below) — this needs the follow-up PR's URL, so it comes after `gh pr create`.
 
-**Reply to every Copilot comment on the original PR.** Whether or not a comment led to a change, leave a reply on its thread, so the author can resolve each thread when the follow-up PR merges. Never resolve threads yourself, and never skip a comment because you disagreed with it — the reply is where that disagreement is explained.
+**Reply to every Copilot comment on the original PR, then resolve its thread.** Whether or not a comment led to a change, leave a reply on its thread first. Never skip a comment because you disagreed with it — the reply is where that disagreement is explained.
 
 ```
 gh api repos/{owner}/{repo}/pulls/<num>/comments/<comment-id>/replies -f body="<reply>"
 ```
 
-- **Acted on:** `Fixed in <follow-up PR URL> (<short SHA>) — <one line on what changed>.`
-- **Not acted on:** `Not changing this — <specific reason>. See <follow-up PR URL> for the full review.` The reason must be concrete (e.g. "the guard already exists in `foo()` on line 40", "intentional per the ticket's AC 3", "the peer reviewers and I all read this as style-only and out of scope"), never just "disagree" or "won't fix".
-- **Review-level Copilot bodies** with no inline thread: fold them into a single `gh pr comment <num>` summarizing which points were fixed and which weren't, with reasons.
+- **Addressed:** `Fixed in <follow-up PR URL> (<short SHA>) — <one line on what changed>.`
+- **Won't Fix:** `Not changing this — <specific reason>. See <follow-up PR URL> for the full review.` The reason must be concrete (e.g. "intentional per the ticket's AC 3", "the peer reviewers and I all read this as style-only and out of scope"), never just "won't fix".
+- **Incorrect:** `This isn't an issue here — <specific evidence>. See <follow-up PR URL> for the full review.` The evidence must be concrete (e.g. "the guard already exists in `foo()` on line 40"), never just "disagree".
+- **Review-level Copilot bodies** with no inline thread: fold them into a single `gh pr comment <num>` summarizing which points were fixed and which weren't, with reasons. There is nothing to resolve.
 
-Reply to the original comment's id, not to a reply in the thread. Verify afterwards that every recorded Copilot comment id has a reply from you (`gh api repos/{owner}/{repo}/pulls/<num>/comments --paginate`), and report any that failed.
+Reply to the original comment's id, not to a reply in the thread.
 
-After the PR is open and replies are verified, offer to remove the worktree (`git worktree remove <worktree-path>` from the primary checkout); leave the branch in place. Don't remove it without my say-so if anything is uncommitted.
+Once the replies are posted, run step 6's lookup again, since threads may have changed since then. Resolve each recorded thread with the reason that matches its disposition: `ADDRESSED`, `WONT_FIX`, or `INVALID` for Incorrect (there is no `INCORRECT` value).
 
-**Fork caveat:** if step 2 flagged the original PR as coming from a fork you don't have push access to, `git push` here will fail. Tell me and offer the fallback: post the findings and diff as a **comment on the original PR** (`gh pr comment <num> --body-file <path>`) instead of a follow-up PR. Copilot replies still go out on the original PR, but link the comment rather than a follow-up PR URL and say fixes weren't pushed.
+```
+gh api graphql -f t=<thread-id> -f r=<reason> -f query='
+mutation($t:ID!,$r:PullRequestReviewThreadResolutionReason){
+  resolveReviewThread(input:{threadId:$t,resolutionReason:$r}){thread{isResolved resolutionReason}}}'
+```
+
+Don't resolve a thread, and tell me which ones you skipped, when:
+
+- **Its reply failed to post.** Leave it open.
+- **It's already resolved.** Leave its existing reason alone. Check this before the next case, because a resolved thread also shows can-resolve as `false`.
+- **It's open but can-resolve is `false`.** You don't have permission.
+
+Never resolve a thread a human started, even if one of your commits fixes it.
+
+Verify afterwards that every recorded Copilot comment id has a reply from you (`gh api repos/{owner}/{repo}/pulls/<num>/comments --paginate`), and run the lookup once more to check that every thread you resolved shows `true` with the reason you chose. Report any that failed.
+
+After the PR is open and the replies and resolutions are verified, offer to remove the worktree (`git worktree remove <worktree-path>` from the primary checkout); leave the branch in place. Don't remove it without my say-so if anything is uncommitted.
+
+**Fork caveat:** if step 2 flagged the original PR as coming from a fork you don't have push access to, `git push` here will fail. Tell me and offer the fallback: post the findings and diff as a **comment on the original PR** (`gh pr comment <num> --body-file <path>`) instead of a follow-up PR. Copilot replies still go out on the original PR, but link the comment rather than a follow-up PR URL and say fixes weren't pushed. Resolve Won't Fix and Incorrect threads as usual, but leave a thread open if its fix couldn't be pushed.
 
 ### 10. Write the follow-up PR description
 

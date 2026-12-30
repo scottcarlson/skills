@@ -4,6 +4,15 @@ Hand-written. There are no version numbers: skills are distributed by the `skill
 compares git tree hashes rather than versions, so a version number here would be read by nothing.
 Entries are dated and describe what changed for someone who has these skills installed.
 
+## 2026-12-30
+
+`pr-review` now resolves Copilot's review threads. It used to reply and leave every thread for the PR
+author to resolve; now, once its reply is posted, it resolves the thread as Addressed, Won't Fix or
+Incorrect. You see each label next to its drafted reply and approve them together, before anything is
+posted. Threads started by human reviewers are never resolved.
+
+- `pr-review` — replies to and then resolves each Copilot thread; a thread stays open if its reply failed or its fix couldn't be pushed
+
 ## 2026-12-08
 
 Added `look-closely`: visual QA of a running Shopify dev render against hi-fi Figma frames. Works for
