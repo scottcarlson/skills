@@ -338,11 +338,12 @@ async function shoot(o) {
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
-      if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
+      const moved = !locked && place(asked) !== place(landed);
+      if (moved) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
       // Not preview_theme_id: Shopify may swap it for a cookie, and `theme` above is the check that it took.
       const dropped = [...asked.searchParams].filter(([k, v]) => k !== 'preview_theme_id' && !landed.searchParams.getAll(k).includes(v)).map(([k]) => k);
-      if (!locked && place(asked) === place(landed) && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
+      if (!locked && !moved && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
       const themeId = await page.evaluate(() => window.Shopify?.theme?.id);
       const wanted = asked.searchParams.get('preview_theme_id');
       const swapped = Boolean(wanted && themeId && String(themeId) !== wanted);
@@ -350,6 +351,12 @@ async function shoot(o) {
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
+        return;
+      }
+      const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
+      // The same selector can press a different control there, on a store with live data.
+      if (steps.length && (moved || dropped.length || swapped || !shot.shop)) {
+        shot.warnings.push('no --click or --hover was run, because this looks like the wrong page: nothing captured or measured');
         return;
       }
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
@@ -383,7 +390,6 @@ async function shoot(o) {
       };
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
-      const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
       // A modal <dialog> keeps the rest of the page inert however well it's hidden: every step would time out.
       if (steps.length && o.hide && (await page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.matches(':modal')), o.hide))) {
         shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
