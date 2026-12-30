@@ -199,6 +199,8 @@ async function shoot(o) {
         const rows = await target.evaluate(measure);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
+        const fonts = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '')))]);
+        if (fonts.length) shot.warnings.push(`web font failed to load: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
