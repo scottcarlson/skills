@@ -171,7 +171,13 @@ function measure(root) {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
-    const [left, top, right, bottom] = windows.get(/^(absolute|fixed)$/.test(cs.position) ? el.offsetParent : el.parentElement) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    let box = el.parentElement;
+    if (/^(absolute|fixed)$/.test(cs.position)) {
+      if ('offsetParent' in el) box = el.offsetParent;
+      else if (cs.position === 'fixed') box = null; // an <svg> has no offsetParent
+      else for (let b; box && (b = getComputedStyle(box)) && b.position === 'static' && b.transform === 'none'; ) box = box.parentElement;
+    }
+    const [left, top, right, bottom] = windows.get(box) ?? [-Infinity, -Infinity, Infinity, Infinity];
     // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
     const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
