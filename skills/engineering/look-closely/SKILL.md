@@ -203,7 +203,7 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 >
 > List each region you checked, with "no delta" when it's clean.
 >
-> **Hot bands** per width (image px; divide by scale for CSS px): `<w>: <bands>`, one line
+> **Hot bands** per width (y-ranges in image px): `<w>: <bands>`, one line
 > per width. Explain every band.
 >
 > Output a table with columns: width | region | element | Figma | render | severity
