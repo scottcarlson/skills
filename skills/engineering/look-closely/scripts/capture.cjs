@@ -394,8 +394,9 @@ async function missingImages(root) {
   const painted = (ps) => !/^(none|normal)$/.test(ps.content) && ps.display !== 'none' && ps.visibility === 'visible';
   const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true }))
     .flatMap((e) => [getComputedStyle(e), ...['::before', '::after'].map((which) => getComputedStyle(e, which)).filter(painted)]);
-  // data: can't fail to arrive, and # points at an SVG mask in the page.
-  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  // data: can't fail to arrive, and neither can an SVG mask in the page itself (#id). One in another file can (masks.svg#id).
+  const bare = (u) => u.split('#')[0];
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:|#)[^"]+)"\)/g)].map((m) => m[1])).filter((u) => bare(u) !== bare(location.href)));
   for (const v of [root, ...root.querySelectorAll('video')]) if (v.poster && v.checkVisibility({ visibilityProperty: true })) urls.add(v.poster);
   const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
     Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
