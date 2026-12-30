@@ -156,7 +156,7 @@ async function shoot(o) {
         for (let y = 0; y < document.body.scrollHeight && left; y += step, left--) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
         scrollTo(0, 0);
         await document.fonts.ready;
-        await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
+        await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
