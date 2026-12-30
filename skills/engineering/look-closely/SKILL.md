@@ -20,8 +20,9 @@ A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
 Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
-`npm i --prefix <ws>/.tools playwright` and run with `NODE_PATH=<ws>/.tools/node_modules`;
-never add it to the repo.
+`npm i --prefix <ws>/.tools playwright`, then
+`<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo.
 
 ## 0. Set up once
 

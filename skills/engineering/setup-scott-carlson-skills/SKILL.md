@@ -47,7 +47,7 @@ Required, and what needs each one:
 | --- | --- | --- |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots; `look-closely` reference frames and spec values | Is `get_design_context` among your tools? |
-| Playwright for Node | `look-closely` captures | `node -e "require('playwright')"` |
+| Playwright for Node, with its Chromium | `look-closely` captures and diffs | `(cd / && node -e "require('playwright').chromium.launch().then((b) => b.close())")`. Run it from `/`, so a repo's own copy doesn't hide a missing global one |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | `gh auth status` |
 | Codex | `pr-review`'s peer-review step; `codebase-review`'s change review (required); tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
 | Gemini via `agy` (optional except for `codebase-review`) | required by `codebase-review`, which needs Neon specifically (`gemini-4-neon-high` or `-xhigh`; Carbon passes this check but not that skill's); second peer in `pr-review`; planner B in `jira-intake`'s planning protocol and `grill-for-refinement`; first-choice auditor in `spring-cleaning` | `command -v agy && agy models \| grep -E '^gemini-4-(neon\|carbon)-high'` |
