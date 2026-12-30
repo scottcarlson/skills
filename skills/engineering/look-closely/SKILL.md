@@ -247,7 +247,9 @@ for the list. If your harness can't continue a subagent, give a second one the l
 - `app dev` prints a theme app extension preview URL (default port 9293;
   `--theme-app-extension-port` changes it). It proxies the dev store's storefront with your
   local blocks and assets. Capture that URL like a theme dev URL.
-- The host theme is set by `--theme`; otherwise it is the dev store's live theme.
+- The host theme is set by `--theme`. Without it the CLI finds or creates an unpublished host
+  theme of its own, not the live theme: pass `--theme <id>`, and ask before starting `app dev`
+  without one.
 - Dev stores are password-protected. Start `app dev` with `--store-password <pw>`, or it may
   stop to ask; its local server then signs in for you.
 - **An app block renders only where it has been added to a template on that host theme.**
