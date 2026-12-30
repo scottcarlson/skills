@@ -20,20 +20,32 @@ const { chromium } = require('playwright');
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-function args(argv) {
+const FLAGS = {
+  shoot: ['out', 'widths', 'selector', 'name', 'scale', 'height', 'hide', 'click', 'hover'],
+  compose: ['tile'],
+};
+
+// Strict on purpose: an ignored typo shoots the wrong widths, or the whole page, without saying so.
+function args(argv, known) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) {
-      const key = argv[i].slice(2);
-      out[key] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
-    } else out._.push(argv[i]);
+    if (!argv[i].startsWith('--')) {
+      out._.push(argv[i]);
+      continue;
+    }
+    const [key, ...inline] = argv[i].slice(2).split('=');
+    if (!known.includes(key)) throw new Error(`unknown flag --${key} (known: ${known.map((f) => `--${f}`).join(' ')})`);
+    const value = inline.length ? inline.join('=') : argv[++i];
+    if (!value || (!inline.length && value.startsWith('--'))) throw new Error(`--${key} needs a value`);
+    if (key in out) throw new Error(`--${key} given twice`);
+    out[key] = value;
   }
   return out;
 }
 
 // Checked before launching: a 0 would loop forever, and a NaN would fail halfway through a run.
 function positive(v, flag, whole = true) {
-  const n = v === true ? NaN : Number(v);
+  const n = Number(v);
   if (!(n > 0) || (whole && !Number.isInteger(n))) throw new Error(`--${flag} needs a positive ${whole ? 'whole ' : ''}number, got "${v}"`);
   return n;
 }
@@ -320,7 +332,6 @@ async function compose(o) {
   }
 }
 
-const o = args(process.argv.slice(2));
-const cmd = o._.shift();
-({ shoot, compose })[cmd]?.(o).catch((e) => (console.error(e.message), process.exit(1))) ??
-  (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
+const [cmd, ...rest] = process.argv.slice(2);
+if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
+(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
