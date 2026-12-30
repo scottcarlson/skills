@@ -122,6 +122,19 @@ function addBoxes() {
   };
 }
 
+// Added to every page, before its own scripts. A full-page shot makes Chromium resize the page to 1x1 and back, across the
+// theme's breakpoints, and themes close menus, modals and accordions on that. These listeners come first, so they can stop it.
+function addHold() {
+  const stop = (e) => { if (window.__lookCloselyShooting) e.stopImmediatePropagation(); };
+  for (const target of [window, window.visualViewport]) target?.addEventListener('resize', stop, true);
+  const { matchMedia } = window;
+  window.matchMedia = (query) => {
+    const list = matchMedia.call(window, query);
+    list.addEventListener('change', stop);
+    return list;
+  };
+}
+
 // Runs in the page: visible elements under root, with the values a design spec states, and the fonts they
 // name that aren't what the browser painted.
 function measure(root) {
@@ -392,7 +405,11 @@ async function shoot(o) {
   const name = o.name || 'capture';
   if (/[\\/]/.test(name)) throw new Error(`--name is a file name, not a path: ${name}`); // or the cleanup below deletes outside --out
   // A retry into the same dir must never report the last run's files as this run's.
-  for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
+  const discard = (shot, w) => {
+    for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
+    delete shot.png;
+  };
+  for (const w of widths) discard({}, w);
   const origin = await resolveOrigin(url);
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
@@ -546,7 +563,7 @@ async function shoot(o) {
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
         if (outside.length) shot.warnings.push(`outside the target's box, so in the JSON but not in the PNG: ${outside.slice(0, 5).join(', ')}. If the design shows it, shoot it with a --selector of its own`);
         const before = await target.evaluate(rails);
-        // Clip from the full page instead of an element screenshot: element screenshots scroll
+        // Clip from the page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
         const clip = o.selector && (await target.evaluate((t, css) => {
@@ -589,19 +606,29 @@ async function shoot(o) {
           }
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
           const off = x + r.width <= 0 || y + r.height <= 0 || x >= page.scrollWidth || y >= page.scrollHeight;
-          return { x, y, width: r.width, height: r.height, cut, off };
+          const fits = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+          return { x, y, left: r.left, top: r.top, width: r.width, height: r.height, cut, off, fits };
         }, HIDDEN));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
         else {
-          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });
+          // In view, it needs no full-page shot, and so no resize (see addHold), which can also move a carousel.
+          const area = clip && { width: clip.width, height: clip.height, ...(clip.fits ? { x: clip.left, y: clip.top } : { x: clip.x, y: clip.y }) };
+          await page.evaluate(() => { window.__lookCloselyShooting = true; });
+          const png = await page.screenshot({ path: file, fullPage: !clip?.fits, ...(area && { clip: area }) });
           const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
           if (clip && (w < Math.floor(clip.width * scale) - 1 || h < Math.floor(clip.height * scale) - 1))
             shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page`);
           shot.png = file;
+          // It can still close by itself: on a timer, or because the pointer left.
+          const height = clip && (await target.count()) && (await target.evaluate((t) => t.getBoundingClientRect().height));
+          if (clip && (!height || Math.abs(height - clip.height) > 1)) {
+            discard(shot, width);
+            shot.warnings.push(`the target ${height ? `went from ${Math.round(clip.height)}px to ${Math.round(height)}px tall` : 'closed'} while it was being shot: nothing captured or measured`);
+          }
         }
-        if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
+        if (shot.png && (await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
     };
     const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
@@ -619,14 +646,14 @@ async function shoot(o) {
       });
       const page = await ctx.newPage();
       await page.addInitScript(addBoxes);
+      await page.addInitScript(addHold);
       const shot = { width, status: null, warnings: [] };
       meta.shots.push(shot);
       // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.
       await capture(page, shot, width).catch(async (e) => { if (shot.status === null || /crashed|closed/.test(e.message) || (await stayed(page))) throw e; });
       // `theme dev` reloads the page when a file syncs, which undoes --hide and everything else done to the page.
       if (!(await stayed(page))) {
-        for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${width}.${ext}`), { force: true });
-        delete shot.png;
+        discard(shot, width);
         const now = new URL(page.url());
         shot.warnings.push(`the page reloaded, or left for another, during the capture (now at ${now.origin === new URL(origin.url).origin ? now.pathname : now.href}): nothing captured or measured. If a click did it, shoot that URL directly; if not, recapture`);
       }
