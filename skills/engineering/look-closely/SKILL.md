@@ -111,6 +111,11 @@ Then make the pair:
 - On a password-protected store a preview lands on the password page, and the script can't sign in:
   use supplied screenshots.
 
+**Without subagents**, nobody reads the frames, design context or shots: they'd fill the main session.
+Export the PNGs with a token, and reuse an existing `SPEC.md` only if it passes the check above. Compose, and if
+there is a `SPEC.md`, run the numbers pass with a script that prints only the mismatches. Report whatever was
+skipped, and list every hot band the numbers don't explain.
+
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
 never block.
 
@@ -124,10 +129,6 @@ never block.
   **visually unverified**. So is one whose capture is still invalid after two retries: move on.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
   sections visually unverified. With no Figma reference, mark them all unverified and return.
-- Without subagents, nobody reads the frames, design context or shots: they'd fill the main session.
-  Export the PNGs with a token, and reuse an existing `SPEC.md` only if it passes the check in step 0. Compose, and run the numbers
-  pass with a script that prints only the mismatches. Report the visual read as skipped, and list
-  every hot band the numbers don't explain.
 
 ## The loop — round N (N ≤ 5)
 
