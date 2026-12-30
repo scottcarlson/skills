@@ -116,7 +116,8 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   with that width alone; a missing trigger fails the whole run.
 - Previews and dev servers use the store's real backend. If the store has live data, trigger
   only states that change nothing there (open, hover, expand). For anything that submits, use
-  a dev store or supplied screenshots.
+  a dev store or supplied screenshots, and shoot the page plain first: a state shot prints
+  `shop` and `theme` only after its clicks have run.
 
 **2. Compose** each pair:
 
