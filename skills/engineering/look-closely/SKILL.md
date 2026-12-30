@@ -25,7 +25,8 @@ Node finds a global install only through `NODE_PATH`, so if that fails, put
 helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules` as an absolute path; never add it to the repo. If the
+browser). Copy the helper into `<ws>/.tools/` and run that copy for everything below, without `NODE_PATH`: from its own
+folder, Node would still load an older Playwright that the project has. Never add Playwright to the repo. If the
 install fails there is no capture and no compose: have the reader compare screenshots the user
 supplies by eye, and mark every other section visually unverified.
 
