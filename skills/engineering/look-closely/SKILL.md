@@ -22,7 +22,9 @@ A delta any one channel finds is real until it is triaged.
 Playwright resolvable from Node. If it isn't, install it in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo.
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
+install fails there is no capture and no compose: have the reader compare screenshots the user
+supplies by eye, and mark every other section visually unverified.
 
 ## 0. Set up once
 
