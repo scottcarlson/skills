@@ -100,7 +100,9 @@ function measure(root) {
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
     const bordered = borders.some((b) => b !== '0');
-    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || cs.boxShadow !== 'none';
+    const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
+    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
+    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || outlined || images.length || cs.boxShadow !== 'none';
     // A transparent flex/grid wrapper still carries the design's gap and padding.
     const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
     if (!ownText && !media && !boxed && !spaced && el !== root) continue;
@@ -118,6 +120,8 @@ function measure(root) {
     }
     if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
     if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
+    if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
+    if (images.length) m.image = images.join(' + ');
     if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
     if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
