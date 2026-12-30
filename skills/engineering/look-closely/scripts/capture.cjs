@@ -409,7 +409,7 @@ async function shoot(o) {
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
-        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.querySelectorAll('*')].some((e) => {
+        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && ![...t.querySelectorAll('*')].some((e) => {
           const r = e.getBoundingClientRect();
           return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         }));
