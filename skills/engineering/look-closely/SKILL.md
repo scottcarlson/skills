@@ -57,7 +57,9 @@ same names.
 context are payload. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
 `SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
-hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
+hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. First move any old PNGs and `SPEC.md`
+in `<ws>` to `<ws>/old/`, because a redo that gets only one of them must not leave it next to an old one. Leave the caller's
+own copies alone, and write the new pair to `<ws>`. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
@@ -123,7 +125,7 @@ never block.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
   sections visually unverified. With no Figma reference, mark them all unverified and return.
 - Without subagents, nobody reads the frames, design context or shots: they'd fill the main session.
-  Export the PNGs with a token and reuse a `SPEC.md` that already exists. Compose, and run the numbers
+  Export the PNGs with a token, and reuse an existing `SPEC.md` only if it passes the check in step 0. Compose, and run the numbers
   pass with a script that prints only the mismatches. Report the visual read as skipped, and list
   every hot band the numbers don't explain.
 
