@@ -87,8 +87,8 @@ questions go in the report.
 
 **It never creates a theme on its own, and never submits a form on a store with live data.** Both change a store other people use.
 
-**Bulk stays out of the main session.** Subagents read the frames, captures and tiles, and
-return text.
+**Payload stays out of the main session.** Subagents read the frames, captures and tiles, and
+return a digest.
 
 ## When not to use it
 

@@ -55,7 +55,7 @@ A state is a section of its own, named `<section>-<state>` (`cart-open`) in both
 same names.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
-context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
+context are payload. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
 `SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
 hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
