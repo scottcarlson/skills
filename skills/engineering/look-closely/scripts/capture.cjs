@@ -24,9 +24,10 @@ const FLAGS = {
   shoot: ['out', 'widths', 'selector', 'name', 'scale', 'height', 'hide', 'click', 'hover'],
   compose: ['tile'],
 };
+const POSITIONAL = { shoot: 1, compose: 3 }; // <url> | <figma.png> <render.png> <out-prefix>
 
 // Strict on purpose: an ignored typo shoots the wrong widths, or the whole page, without saying so.
-function args(argv, known) {
+function args(argv, known, positional) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) {
@@ -41,6 +42,8 @@ function args(argv, known) {
     else if (key in out) throw new Error(`--${key} given twice`);
     else out[key] = value;
   }
+  // `-widths 393`, or a selector with a space and no quotes, would otherwise be dropped and the defaults shot.
+  if (out._.length > positional) throw new Error(`unexpected argument "${out._[positional]}": flags start with --, and a value with spaces needs quotes`);
   return out;
 }
 
@@ -454,4 +457,4 @@ async function compose(o) {
 
 const [cmd, ...rest] = process.argv.slice(2);
 if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
-(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
+(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd], POSITIONAL[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
