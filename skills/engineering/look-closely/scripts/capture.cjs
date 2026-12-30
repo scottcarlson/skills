@@ -3,7 +3,7 @@
 // through NODE_PATH for require(), not for import.
 //
 //   node capture.cjs shoot <url> --out <dir> --widths 1440,393 [--selector <css>] [--name <slug>]
-//        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click "<css>,<css>"] [--hover <css>]
+//        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click <css>]... [--hover <css>]
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
@@ -37,8 +37,9 @@ function args(argv, known) {
     if (!known.includes(key)) throw new Error(`unknown flag --${key} (known: ${known.map((f) => `--${f}`).join(' ')})`);
     const value = inline.length ? inline.join('=') : argv[++i];
     if (!value || (!inline.length && value.startsWith('--'))) throw new Error(`--${key} needs a value`);
-    if (key in out) throw new Error(`--${key} given twice`);
-    out[key] = value;
+    if (key === 'click') (out.click ??= []).push(value); // one per step, in order
+    else if (key in out) throw new Error(`--${key} given twice`);
+    else out[key] = value;
   }
   return out;
 }
@@ -241,7 +242,7 @@ async function shoot(o) {
       };
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
-      for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
+      for (const sel of o.click || []) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
       if (o.click || o.hover) {
         await page.waitForTimeout(800);
