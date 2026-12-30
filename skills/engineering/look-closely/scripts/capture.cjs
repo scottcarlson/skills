@@ -3,7 +3,7 @@
 // through NODE_PATH for require(), not for import.
 //
 //   node capture.cjs shoot <url> --out <dir> --widths 1440,393 [--selector <css>] [--name <slug>]
-//        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click "<css>,<css>"] [--hover <css>]
+//        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click <css>]... [--hover <css>]
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
@@ -20,20 +20,33 @@ const { chromium } = require('playwright');
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-function args(argv) {
+const FLAGS = {
+  shoot: ['out', 'widths', 'selector', 'name', 'scale', 'height', 'hide', 'click', 'hover'],
+  compose: ['tile'],
+};
+
+// Strict on purpose: an ignored typo shoots the wrong widths, or the whole page, without saying so.
+function args(argv, known) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i].startsWith('--')) {
-      const key = argv[i].slice(2);
-      out[key] = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : true;
-    } else out._.push(argv[i]);
+    if (!argv[i].startsWith('--')) {
+      out._.push(argv[i]);
+      continue;
+    }
+    const [key, ...inline] = argv[i].slice(2).split('=');
+    if (!known.includes(key)) throw new Error(`unknown flag --${key} (known: ${known.map((f) => `--${f}`).join(' ')})`);
+    const value = inline.length ? inline.join('=') : argv[++i];
+    if (!value || (!inline.length && value.startsWith('--'))) throw new Error(`--${key} needs a value`);
+    if (key === 'click') (out.click ??= []).push(value); // one per step, in order
+    else if (key in out) throw new Error(`--${key} given twice`);
+    else out[key] = value;
   }
   return out;
 }
 
 // Checked before launching: a 0 would loop forever, and a NaN would fail halfway through a run.
 function positive(v, flag, whole = true) {
-  const n = v === true ? NaN : Number(v);
+  const n = Number(v);
   if (!(n > 0) || (whole && !Number.isInteger(n))) throw new Error(`--${flag} needs a positive ${whole ? 'whole ' : ''}number, got "${v}"`);
   return n;
 }
@@ -75,19 +88,32 @@ function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
-  const hex = (c) => c.replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, ...n) => '#' + n.slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
+  // Translucent ones become #rrggbb/75%, one token, the way Figma states them.
+  const hex = (c) =>
+    c.replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/g, (_, r, g, b, a) =>
+      '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
   const out = [];
+  const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
+    const clips = cs.display !== 'contents' && ((r.height < 1 && cs.overflowY !== 'visible') || (r.width < 1 && cs.overflowX !== 'visible'));
+    if (clips || (shut.has(el.parentElement) && cs.position !== 'fixed')) {
+      shut.add(el);
+      continue;
+    }
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    // A field's text is its value or placeholder, not a child node.
+    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
+    const ownText = field ? el.selectedOptions?.[0]?.text || el.value || el.placeholder || '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
     const bordered = borders.some((b) => b !== '0');
-    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || cs.boxShadow !== 'none';
+    const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
+    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
+    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || outlined || images.length || cs.boxShadow !== 'none';
     // A transparent flex/grid wrapper still carries the design's gap and padding.
     const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
     if (!ownText && !media && !boxed && !spaced && el !== root) continue;
@@ -95,16 +121,18 @@ function measure(root) {
       el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
     };
-    if (ownText) {
+    if (ownText || field) {
       m.text = ownText.slice(0, 40);
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
       if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = hex(cs.color);
+      m.color = hex(field && !el.value ? getComputedStyle(el, '::placeholder').color : cs.color);
       m.align = cs.textAlign;
     }
     if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
     if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
+    if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
+    if (images.length) m.image = images.join(' + ');
     if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
     if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
@@ -117,6 +145,24 @@ function measure(root) {
   return out;
 }
 
+// Runs in the page: fonts the CSS names first but the browser can't paint, so the text shows a fallback.
+function unpainted(root) {
+  const x = document.createElement('canvas').getContext('2d');
+  const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
+  const bare = (f) => f.replace(/"/g, '');
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
+  const faces = [...document.fonts];
+  const loaded = new Set(faces.filter((f) => f.status === 'loaded').map((f) => bare(f.family)));
+  const out = new Set(faces.filter((f) => f.status === 'error').map((f) => bare(f.family)));
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const first = getComputedStyle(el).fontFamily.split(',')[0];
+    // Not installed: naming it changes nothing in front of either generic font.
+    if (!generic.test(first) && !loaded.has(bare(first)) && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g))) out.add(bare(first));
+  }
+  return [...out];
+}
+
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
   return [root, ...root.querySelectorAll('*')]
@@ -126,11 +172,47 @@ function rails(root) {
 }
 
 // Runs in the page: a shot reaches past the viewport, where content-visibility:auto blocks skip
-// painting. Force the ones inside root (only `auto`: `hidden`/until-found must stay hidden). This
-// drops their paint clipping, but not root's own, so judge overflow from a --selector capture.
+// painting. Force them (only `auto`: `hidden`/until-found must stay hidden), but keep the containment
+// `auto` gave them, or an absolute badge leaves its card and clipped overflow shows.
 function forcePaint(root) {
-  for (const el of root.querySelectorAll('*'))
-    if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    const { contentVisibility, contain } = getComputedStyle(el);
+    if (contentVisibility !== 'auto') continue;
+    const tokens = contain.split(' ').filter((t) => t !== 'none');
+    // `strict` and `content` already include all three, and can't be combined with other tokens.
+    const kept = /^(strict|content)$/.test(contain) ? contain : [...new Set([...tokens, 'layout', 'style', 'paint'])].join(' ');
+    el.style.setProperty('contain', kept, 'important');
+    el.style.setProperty('content-visibility', 'visible', 'important');
+  }
+}
+
+// Runs in the page: the shot is taken with the page scrolled, so a sticky child would be caught at its stuck
+// offset, not its place in the layout. `isolation` keeps the stacking context sticky gave it.
+function unstick(root) {
+  for (const el of [root, ...root.querySelectorAll('*')])
+    if (getComputedStyle(el).position === 'sticky')
+      for (const [k, v] of [['position', 'relative'], ['inset', 'auto'], ['isolation', 'isolate']]) el.style.setProperty(k, v, 'important');
+}
+
+// Runs in the page: false if fonts are still loading after 10s. The two frames let the browser request a
+// font that a state has only just put on the page.
+async function fontsReady() {
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  return Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]);
+}
+
+// Runs in the page: waits up to 5s for each image under root, and returns the ones that never painted.
+async function missingImages(root) {
+  const seen = (i) => i.checkVisibility({ visibilityProperty: true }) && // not opacity: themes fade images in on load
+    (i.currentSrc || i.src);
+  const imgs = [root, ...root.querySelectorAll('img')].filter((i) => i.tagName === 'IMG' && seen(i));
+  await Promise.all(imgs.filter((i) => !i.complete).map((i) => new Promise((r) => {
+    i.addEventListener('load', r);
+    i.addEventListener('error', r);
+    setTimeout(r, 5000);
+    i.loading = 'eager';
+  })));
+  return imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => (i.currentSrc || i.src).split('/').pop().split('?')[0].slice(0, 60));
 }
 
 async function shoot(o) {
@@ -161,10 +243,29 @@ async function shoot(o) {
       });
       const page = await ctx.newPage();
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      const shot = { width, status: res && res.status(), warnings: [] };
+      meta.shots.push(shot);
+      Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
+      const locked = /\/password\/?$/.test(new URL(page.url()).pathname);
+      if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
+      const [asked, landed] = [new URL(origin.url), new URL(page.url())];
+      const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
+      if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
+      if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
+      // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
+      if (locked || (shot.status >= 400 && shot.status !== 404)) {
+        await ctx.close();
+        continue;
+      }
+      // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
+      const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
-        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
-      await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
+        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
+      // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
+      if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
+      await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
       // Infinite scroll grows as we go, so stop after 60 steps (about 12s, 43,000px at the default height).
       const endless = await page.evaluate(async () => {
@@ -172,55 +273,79 @@ async function shoot(o) {
         let left = 60;
         for (let y = 0; y < document.body.scrollHeight && left; y += step, left--) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
         scrollTo(0, 0);
-        await document.fonts.ready;
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
-      // States: real pointer events, in order (a synthetic element.click() under-reports effects).
-      for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
-      if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
-      if (o.click || o.hover) await page.waitForTimeout(800);
-      const shot = { width, status: res && res.status(), warnings: [] };
-      Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
-      if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
-      if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
-      if (/\/password\/?$/.test(new URL(page.url()).pathname)) shot.warnings.push('landed on the store password page, not the page you asked for');
-      if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
-      const file = path.join(o.out, `${name}-${width}.png`);
       const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
-      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
-      else {
-        if (o.selector) await target.scrollIntoViewIfNeeded();
+      // Moves the page, so it runs before the pointer does: any later and a hover is lost, or lands on a neighbour.
+      const prepare = async (scroll) => {
+        if (!(await target.count())) return false;
         await target.evaluate(forcePaint);
+        await target.evaluate(unstick);
+        if (scroll && o.selector) await target.scrollIntoViewIfNeeded();
+        return true;
+      };
+      const prepared = await prepare(true);
+      // States: real pointer events, in order (a synthetic element.click() under-reports effects).
+      await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
+      for (const sel of o.click || []) await page.locator(sel).filter({ visible: true }).first().click();
+      if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
+      if (o.click || o.hover) {
+        await page.waitForTimeout(800);
+        if (!(await page.evaluate(() => window.__lookClosely))) {
+          shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
+          await ctx.close();
+          continue;
+        }
+        await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
+      }
+      if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
+      const file = path.join(o.out, `${name}-${width}.png`);
+      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (!(await page.evaluate(fontsReady))) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
+      else {
         await page.waitForTimeout(o.selector ? 1500 : 1000);
+        await page.evaluate(fontsReady); // the wait can bring in more text
+        const missing = await target.evaluate(missingImages);
+        if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const rows = await target.evaluate(measure);
+        if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
-        const fonts = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '')))]);
-        if (fonts.length) shot.warnings.push(`web font failed to load: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
+        const fonts = await target.evaluate(unpainted);
+        if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
         const clip = o.selector && (await target.evaluate((t) => {
-          for (const el of document.querySelectorAll('body *')) {
-            const pos = getComputedStyle(el).position;
-            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
-          }
+          const hide = (root) => {
+            for (const el of root.querySelectorAll('*')) {
+              if (el.contains(t) || t.contains(el)) continue;
+              const pos = getComputedStyle(el).position;
+              if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
+              if (el.matches(':modal')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one
+            }
+          };
+          hide(document.body);
           const r = t.getBoundingClientRect();
           return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
         }));
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else {
-          await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
+          if (clip && (w < Math.floor(clip.width * scale) - 1 || h < Math.floor(clip.height * scale) - 1))
+            shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page, or sits in an inner scroller`);
           shot.png = file;
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
-      meta.shots.push(shot);
       await ctx.close();
     }
   } finally {
@@ -304,9 +429,10 @@ async function compose(o) {
         widthRatio: +(b.naturalWidth / a.naturalWidth).toFixed(3),
         widthDelta: b.naturalWidth - a.naturalWidth,
         heightDelta: b.naturalHeight - a.naturalHeight,
+        // One or two rows are usually antialiasing, unless much of the width differs: that's a divider.
         bands: bands
-          .filter(([s, e]) => e - s >= 2)
-          .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) })),
+          .map(([s, e]) => ({ y: [s, e], share: +(rows.slice(s, e + 1).reduce((p, n) => p + n, 0) / ((e - s + 1) * W)).toFixed(3) }))
+          .filter(({ y: [s, e], share }) => e - s >= 2 || share >= 0.2),
       };
     }, tile);
     const write = (file, data) => (fs.writeFileSync(file, Buffer.from(data.split(',')[1], 'base64')), file);
@@ -320,7 +446,6 @@ async function compose(o) {
   }
 }
 
-const o = args(process.argv.slice(2));
-const cmd = o._.shift();
-({ shoot, compose })[cmd]?.(o).catch((e) => (console.error(e.message), process.exit(1))) ??
-  (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
+const [cmd, ...rest] = process.argv.slice(2);
+if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
+(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));

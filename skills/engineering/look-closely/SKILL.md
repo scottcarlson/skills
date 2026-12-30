@@ -1,6 +1,6 @@
 ---
 name: look-closely
-description: "Visual QA loop against a hi-fi Figma design: capture the running Shopify dev server (`shopify theme dev`, or `shopify app dev` theme app extension blocks), diff each section against its Figma frames, fix, recapture — up to 5 rounds. Use when matching UI to Figma or checking a UI change against the design."
+description: "Visual QA loop against a hi-fi Figma design: capture the running Shopify dev server (`shopify theme dev`, or `shopify app dev` theme app extension blocks), diff each section against its Figma frames, fix, recapture — up to 5 rounds. Use when matching a Shopify theme or app block to Figma, or checking a change to one against the design."
 argument-hint: "<figma-url> [page path or URL] [section selector]"
 ---
 
@@ -45,11 +45,13 @@ user may be on a host that can't open it.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
-where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
-file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
-check, reuse both and report their freshness as unverified. A planning session can run this
-step ahead of an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
-and call the Figma MCP as its own server instructions direct. Each frame's width, from
+where the caller says, reuse them as a pair. First check that the file key and node ids in
+`SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
+hasn't moved. Redo both if either differs. If you can't check, reuse both and report their freshness as unverified. A planning session can run this
+step ahead of an unattended one, which may have no token.
+
+If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
+own server instructions direct. Each frame's width, from
 `get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
 access, use each 1x PNG's pixel width instead.
 
@@ -58,22 +60,23 @@ access, use each 1x PNG's pixel width instead.
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
 - **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
-  to the node's native long edge. Or fetch the asset URLs from `get_design_context` with
-  `curl`. If only an inline image is available, the reader fetches that frame itself. Diff and
-  tiles are then skipped for that frame; say so in the report.
+  to the node's native long edge. Don't use the asset URLs from `get_design_context`: they are
+  the icons and photos inside the frame. If you get only an inline image, or one smaller than the
+  frame, the reader fetches that frame itself. Diff and tiles are then skipped for that frame; say so in the report.
 - **SPEC.md.** Use the Figma MCP the same way, plus `get_variable_defs`. Write one row per
   visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
-  - text and background colour as hex;
+  - text and background colour as hex, with any opacity as `#rrggbb/75%`;
   - padding, gap and margins;
   - width and height;
   - radius, border and shadow;
   - icon size.
 
-  Take copy from design context, not layer names, which go stale. Record the file's
-  `last_touched_at` from `GET /v1/files/<key>/meta` (same header; the full file endpoint
-  returns 403 on export-locked files). Hi-fi frames get moved and edited, and a later run
+  Take copy from design context, not layer names, which go stale. At the top, record the file
+  key, each frame's node id and width, and the file's `last_touched_at`. That comes from
+  `GET /v1/files/<key>/meta` (same header; the full file endpoint returns 403 on export-locked
+  files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
@@ -87,9 +90,11 @@ that, stop after one compare.
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
 never block. Wherever this skill says to ask, put the question in the report and carry on. A
 section that needs the user (an app block not yet placed, screenshots only they can take) is
-**visually unverified**. Never create themes; use the server, theme and workspace the caller
-gives you. Without subagents, run the eyes and numbers passes yourself and say so. If there is
-no server and no preview URL, mark every section visually unverified and return.
+**visually unverified**. Use the server, theme and workspace the caller gives you. Start a server
+only on a theme the caller names (`--theme <id>`), and never create a theme. Without subagents, run the eyes and numbers passes yourself and say so. With
+no server and no preview URL, compare any screenshots the caller supplied, once, and mark the
+other sections visually unverified. With no Figma reference, mark them all unverified and return.
+If a capture is still invalid after two retries, mark its section unverified and move on.
 
 ## The loop — round N (N ≤ 5)
 
@@ -105,10 +110,13 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   recapture.
 - Hide pop-ups that aren't part of the design: consent, email capture, chat.
 - Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
-  or an error state. These are real pointer events. They act on the first visible match on the
+  or an error state. Repeat `--click` for each step. These are real pointer events. They act on the first visible match on the
   page, so scope them to the section. For a modal, point `--selector` at the modal: fixed
   elements outside the target are hidden. Shoot a state that exists at only one breakpoint
   with that width alone; a missing trigger fails the whole run.
+- Previews and dev servers use the store's real backend. If the store has live data, trigger
+  only states that change nothing there (open, hover, expand). For anything that submits, use
+  a dev store or supplied screenshots.
 
 **2. Compose** each pair:
 
@@ -135,8 +143,8 @@ numbers.
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
-  hex colour, radius, or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  value. Tolerances: >1px on sizes, spacing, radius and border width; >0.2px on tracking; any
+  difference in font family or weight, colour, border style, shadow or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
 - Subagents return text. You write `round-N/DELTAS.md` with the union of both.
 
@@ -146,13 +154,13 @@ numbers.
 - Every hot band must map to a delta, a trivial difference or a named artifact. If a band is unexplained,
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
-  One example: an overlay with `pointer-events: none` paints a colour that computed styles
-  don't show.
+  Two examples: an overlay with `pointer-events: none` paints a colour that computed styles
+  don't show, and a font named in a `font failed to load` warning isn't the one on screen.
 - An eyes-only claim of "no difference here" is the least reliable output. The other
   channels override it.
 - When a capture contradicts what the user sees in a real browser, suspect the capture first.
 
-**Severity:**
+**Severity**, which you give each real delta (readers don't):
 - **Major** means visible at arm's length: a missing or extra element, wrong colour or font
   family, broken layout, the wrong breakpoint mode (e.g. desktop nav where Figma shows a
   hamburger), or ≥8px off.
@@ -206,8 +214,7 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 > **Hot bands** per width (y-ranges in image px): `<w>: <bands>`, one line
 > per width. Explain every band.
 >
-> Output a table with columns: width | region | element | Figma | render | severity
-> (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
+> Output a table with columns: width | region | element | Figma | render | confidence. Estimate px from the tiles. Don't edit anything and
 > don't propose code.
 
 **Once its table is back**, send the same reader last round's open deltas and have it mark each
@@ -257,7 +264,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 
 | Looks like | Usually is | Tell |
 | --- | --- | --- |
-| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real |
 | Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
 | Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
