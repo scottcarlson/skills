@@ -78,8 +78,8 @@ parity. That matches the original guidance: bail when stuck, ask, and don't loop
 
 ## Why model-invocable
 
-Overnight runs (`/good-night-have-fun`) and other skills need to call
-it. A user-invoked skill can't be called by another skill.
+So that overnight runs (`/good-night-have-fun`) and other skills can call it. A user-invoked
+skill can't be called by another skill.
 
 ## Constraints it obeys
 
