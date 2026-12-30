@@ -90,8 +90,8 @@ that, stop after one compare.
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
 never block. Wherever this skill says to ask, put the question in the report and carry on. A
 section that needs the user (an app block not yet placed, screenshots only they can take) is
-**visually unverified**. Never create themes; use the server, theme and workspace the caller
-gives you. Without subagents, run the eyes and numbers passes yourself and say so. With
+**visually unverified**. Use the server, theme and workspace the caller gives you. Start a server
+only on a theme the caller names (`--theme <id>`), and never create a theme. Without subagents, run the eyes and numbers passes yourself and say so. With
 no server and no preview URL, compare any screenshots the caller supplied, once, and mark the
 other sections visually unverified. With no Figma reference, mark them all unverified and return.
 If a capture is still invalid after two retries, mark its section unverified and move on.
