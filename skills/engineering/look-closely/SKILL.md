@@ -48,8 +48,10 @@ context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` o
 where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
 file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
 check, reuse both and report their freshness as unverified. A planning session can run this
-step ahead of an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
-and call the Figma MCP as its own server instructions direct. Each frame's width, from
+step ahead of an unattended one, which may have no token.
+
+If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
+own server instructions direct. Each frame's width, from
 `get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
 access, use each 1x PNG's pixel width instead.
 
