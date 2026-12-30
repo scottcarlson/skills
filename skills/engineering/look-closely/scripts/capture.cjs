@@ -304,9 +304,11 @@ async function missingImages(root) {
     setTimeout(r, 5000);
     i.loading = 'eager';
   })));
-  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => getComputedStyle(e));
+  const painted = (ps) => !/^(none|normal)$/.test(ps.content) && ps.display !== 'none' && ps.visibility === 'visible';
+  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true }))
+    .flatMap((e) => [getComputedStyle(e), ...['::before', '::after'].map((which) => getComputedStyle(e, which)).filter(painted)]);
   // data: can't fail to arrive, and # points at an SVG mask in the page.
-  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
   const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
     Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
     setTimeout(r, 5000, src);
