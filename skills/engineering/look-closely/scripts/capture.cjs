@@ -9,6 +9,8 @@
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
 //           every visible element under it, and each ::before/::after that paints something: `size` only, no
 //           position); store/theme/status/warnings as JSON on stdout
+//           --hover runs after every --click. Without it the pointer leaves the page after the last click, so for
+//           something that closes when the pointer leaves, --hover it (or its trigger) to keep it open.
 //           Every shot asks for reduced motion and sends a desktop Chrome user agent, whatever the width.
 // compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
 //           (Figma left | render right, native resolution); hot bands as JSON on stdout
@@ -385,6 +387,7 @@ async function shoot(o) {
         await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed()) throw e; });
       }
       if (steps.length) {
+        if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
         if (await stayed()) await page.waitForTimeout(800);
         if (!(await stayed())) {
           shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
