@@ -138,7 +138,7 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
 
 - **Check `shop`, `theme` and `warnings` on stdout before anything else.** What they say
   decides what the shot is worth:
-  - **Invalid.** Fix the cause and recapture: the wrong store or theme; an HTTP error (except a 404
+  - **Invalid.** Fix the cause and recapture: the wrong store or theme; no `Shopify.shop`; an HTTP error (except a 404
     when the 404 page is the design); the password page, a redirect or a dropped parameter; a page
     that reloaded mid-capture; nothing captured; an element clipped, cut off or off the page; content still loading,
     unless the request the warning names isn't the section's.
