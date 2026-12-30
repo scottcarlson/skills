@@ -525,10 +525,10 @@ async function shoot(o) {
               }
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
+              const above = el.matches(':modal, :popover-open'); // over the whole page, whatever its position
               // Opacity, because a child can undo visibility. The transition: a shadow root's own CSS would fade it out slowly.
-              if (pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
-              if (!el.matches(':modal, :popover-open')) continue;
-              mark(el, 'hidden'); // its ::backdrop ignores the opacity
+              if (above || pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
+              if (above) mark(el, 'hidden'); // its ::backdrop ignores the opacity
             }
           };
           hide(document);
