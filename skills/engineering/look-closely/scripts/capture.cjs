@@ -434,10 +434,15 @@ async function shoot(o) {
       const settle = async () => {
         if (!(await page.evaluate(fontsReady))) return false;
         await page.waitForTimeout(o.selector ? 1500 : 1000);
-        missing = await target.evaluate(missingImages);
         // The CSS above stops CSS animations. Finish script-driven ones, or cancel them if endless, and transitions:
-        // that fires transitionend, which a script may be waiting for before it shows the next panel.
-        await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
+        // that fires transitionend, which a script may be waiting for before it shows the next panel, or adds an image.
+        const finish = () => page.evaluate(async () => {
+          for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); }
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); // for those scripts to run
+        });
+        await finish();
+        missing = await target.evaluate(missingImages);
+        await finish(); // an image that has just loaded may be fading in
         // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
         return page.evaluate(fontsReady);
