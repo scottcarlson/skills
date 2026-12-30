@@ -45,8 +45,8 @@ readers were deep in details. It also sees last round's list only *after* writin
 so it isn't anchored on it.
 
 The reader is also the expensive channel. Four sections at three widths for five rounds would
-be 60 reads, so one reader takes every width of a section, and a section that hasn't changed isn't read
-again. "Hasn't changed" is deliberately strict: a fix that breaks a neighbour is still seen, and a page
+be 60 reads, so one reader takes every width of a section, and a section that was clean and hasn't
+changed isn't read again. "Hasn't changed" is deliberately strict: a fix that breaks a neighbour is still seen, and a page
 with moving content never passes, which costs a read but hides nothing.
 
 ## Why the helper script

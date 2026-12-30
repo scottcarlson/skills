@@ -95,18 +95,25 @@ async function resolveOrigin(url) {
 function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
+  const x = document.createElement('canvas').getContext('2d');
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
   // Translucent ones become #rrggbb/75%, one token, the way Figma states them.
   // color-mix() and relative colours compute to color(srgb 0.07 0.2 0.34 / 0.5): the same channels, as 0–1.
   const byte = (v) => Math.min(255, Math.max(0, Math.round(v * 255) || 0)); // out of gamut is clamped; `none` is 0
+  // The canvas turns any other format (oklch, lab, display-p3) into that one, without touching the page.
+  const srgb = (c) => {
+    x.fillStyle = '#000';
+    x.fillStyle = `color(from ${c} srgb r g b / alpha)`; // ignored if it can't be read
+    return x.fillStyle.startsWith('color(') ? x.fillStyle : c;
+  };
   const hex = (c) =>
     c
+      .replace(/(?:ok)?l(?:ab|ch)\([^)]*\)|color\((?!srgb )[^)]*\)/g, srgb)
       .replace(/color\(srgb ([\w.+-]+) ([\w.+-]+) ([\w.+-]+)(?: \/ ([\d.e+-]+))?\)/g, (_, r, g, b, a) => `rgba(${[r, g, b].map(byte).join(', ')}${a === undefined ? '' : `, ${a}`})`)
       .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
         '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
   const clear = (c) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c); // alpha 0, however it's written. Not rgb(0, 0, 0): that's black
   const fonts = new Set();
-  const x = document.createElement('canvas').getContext('2d');
   const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
   // Notes a font the JSON is about to name that isn't what painted the text.
   const checkFont = (cs, text) => {
@@ -171,7 +178,13 @@ function measure(root) {
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
     // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
-    const [left, top, right, bottom] = windows.get(/^(absolute|fixed)$/.test(cs.position) ? el.offsetParent : el.parentElement) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    let box = el.parentElement;
+    if (/^(absolute|fixed)$/.test(cs.position)) {
+      if ('offsetParent' in el) box = el.offsetParent;
+      else if (cs.position === 'fixed') box = null; // an <svg> has no offsetParent
+      else for (let b; box && (b = getComputedStyle(box)) && b.position === 'static' && b.transform === 'none'; ) box = box.parentElement;
+    }
+    const [left, top, right, bottom] = windows.get(box) ?? [-Infinity, -Infinity, Infinity, Infinity];
     // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
     const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
@@ -194,8 +207,8 @@ function measure(root) {
     const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const painted = paint(cs);
-    // A transparent flex/grid wrapper still carries the design's gap and padding.
-    const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
+    // A transparent wrapper still carries the design's gap, padding and margins, which can be negative.
+    const spaced = ['rowGap', 'columnGap', ...['Top', 'Right', 'Bottom', 'Left'].flatMap((s) => [`padding${s}`, `margin${s}`])].some((k) => px(cs[k])); // NaN for a `normal` gap
     const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
@@ -225,7 +238,7 @@ function measure(root) {
     if (ownText || field) {
       let color = hex(hinted ? hint.color : cs.color);
       if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
-      Object.assign(m, type(cs, ownText, color));
+      Object.assign(m, type(hinted ? hint : cs, ownText, color));
     }
     Object.assign(m, dim(opacity), painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
@@ -291,9 +304,12 @@ async function missingImages(root) {
     setTimeout(r, 5000);
     i.loading = 'eager';
   })));
-  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => getComputedStyle(e));
+  const painted = (ps) => !/^(none|normal)$/.test(ps.content) && ps.display !== 'none' && ps.visibility === 'visible';
+  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true }))
+    .flatMap((e) => [getComputedStyle(e), ...['::before', '::after'].map((which) => getComputedStyle(e, which)).filter(painted)]);
   // data: can't fail to arrive, and # points at an SVG mask in the page.
-  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  for (const v of [root, ...root.querySelectorAll('video')]) if (v.poster && v.checkVisibility({ visibilityProperty: true })) urls.add(v.poster);
   const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
     Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
     setTimeout(r, 5000, src);
@@ -317,22 +333,20 @@ async function shoot(o) {
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
   try {
-    for (const width of widths) {
-      // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
-      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
-      // a gutter makes a 393 capture render at 383.)
-      const mobile = width < 768;
-      const ctx = await browser.newContext({
-        viewport: { width, height },
-        deviceScaleFactor: scale,
-        hasTouch: mobile,
-        userAgent: UA,
-        reducedMotion: 'reduce',
-      });
-      const page = await ctx.newPage();
+    const capture = async (page, shot, width) => {
+      // What the page fetches (recommendations on scroll, a cart drawer on click) isn't there until it arrives. Not
+      // other origins, or the pixels Shopify runs in iframes: analytics and chat widgets never go quiet.
+      const [pending, late] = [new Set(), new Set()];
+      page.on('request', (r) => /^(fetch|xhr)$/.test(r.resourceType()) && r.frame() === page.mainFrame() && pending.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => (pending.delete(r), late.delete(r)));
+      const quiet = async (seconds) => {
+        const own = () => [...pending].filter((r) => new URL(r.url()).origin === new URL(page.url()).origin);
+        for (let i = 0; i < seconds * 4 && own().length && (await stayed(page)); i++) await page.waitForTimeout(250);
+        for (const r of own()) (pending.delete(r), late.add(r)); // or the next wait repeats this one for a long poll
+      };
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
-      const shot = { width, status: res && res.status(), warnings: [] };
-      meta.shots.push(shot);
+      shot.status = res && res.status();
+      await page.evaluate(() => { window.__lookClosely = true; }); // gone if the page reloads, or a click loads a new one
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       const [asked, landed] = [new URL(origin.url), new URL(page.url())];
       const gate = (u) => /\/password\/?$/.test(u.pathname);
@@ -340,16 +354,26 @@ async function shoot(o) {
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
-      if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
+      const moved = !locked && place(asked) !== place(landed);
+      if (moved) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
       // Not preview_theme_id: Shopify may swap it for a cookie, and `theme` above is the check that it took.
       const dropped = [...asked.searchParams].filter(([k, v]) => k !== 'preview_theme_id' && !landed.searchParams.getAll(k).includes(v)).map(([k]) => k);
-      if (!locked && place(asked) === place(landed) && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
+      if (!locked && !moved && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
+      const themeId = await page.evaluate(() => window.Shopify?.theme?.id);
+      const wanted = asked.searchParams.get('preview_theme_id');
+      const swapped = Boolean(wanted && themeId && String(themeId) !== wanted);
+      if (swapped) shot.warnings.push(`asked for theme ${wanted}, but the store served ${themeId}: deleted, or a wrong id?`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
-        await ctx.close();
-        continue;
+        return;
+      }
+      const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
+      // The same selector can press a different control there, on a store with live data.
+      if (steps.length && (moved || dropped.length || swapped || !shot.shop)) {
+        shot.warnings.push('no --click or --hover was run, because this looks like the wrong page: nothing captured or measured');
+        return;
       }
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
@@ -370,6 +394,7 @@ async function shoot(o) {
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
+      await quiet(5);
       const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
       // Moves the page, so it runs before the pointer does: any later and a hover is lost, or lands on a neighbour.
       const prepare = async (scroll) => {
@@ -381,38 +406,27 @@ async function shoot(o) {
       };
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
-      await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
-      const stayed = () => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
-      const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
       // A modal <dialog> keeps the rest of the page inert however well it's hidden: every step would time out.
-      if (steps.length && o.hide && (await page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.matches(':modal')), o.hide))) {
-        shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
-        await ctx.close();
-        continue;
+      if (steps.length && o.hide && (await page.evaluate((s) => {
+        const open = (n) => n.matches?.(':modal') || (n.shadowRoot && open(n.shadowRoot)) || [...n.children].some(open);
+        return [...document.querySelectorAll(s)].some(open);
+      }, o.hide))) {
+        shot.warnings.push('--hide covers an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
+        return;
       }
-      // What a step fetches (a cart drawer, a variant's section) isn't on the page until it arrives. Not other
-      // origins: analytics and chat widgets never go quiet.
-      const pending = new Set();
-      const own = (r) => /^(fetch|xhr)$/.test(r.resourceType()) && new URL(r.url()).origin === new URL(page.url()).origin;
-      page.on('request', (r) => own(r) && pending.add(r));
-      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => pending.delete(r));
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
-        if (!(await stayed())) break;
-        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed()) throw e; });
+        if (!(await stayed(page))) break;
+        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed(page)) throw e; });
       }
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
-        if (await stayed()) await page.waitForTimeout(800);
-        for (let i = 0; i < 40 && pending.size; i++) await page.waitForTimeout(250);
-        if (pending.size) shot.warnings.push(`still loading 10s after the last step: ${[...pending].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
-        if (!(await stayed())) {
-          shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
-          await ctx.close();
-          continue;
-        }
+        if (await stayed(page)) await page.waitForTimeout(800);
+        await quiet(10);
+        if (!(await stayed(page))) return;
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
       let missing;
@@ -420,15 +434,21 @@ async function shoot(o) {
       const settle = async () => {
         if (!(await page.evaluate(fontsReady))) return false;
         await page.waitForTimeout(o.selector ? 1500 : 1000);
-        missing = await target.evaluate(missingImages);
         // The CSS above stops CSS animations. Finish script-driven ones, or cancel them if endless, and transitions:
-        // that fires transitionend, which a script may be waiting for before it shows the next panel.
-        await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
+        // that fires transitionend, which a script may be waiting for before it shows the next panel, or adds an image.
+        const finish = () => page.evaluate(async () => {
+          for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); }
+          for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame); // for those scripts to run
+        });
+        await finish();
+        missing = await target.evaluate(missingImages);
+        await finish(); // an image that has just loaded may be fading in
         // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
         await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
         return page.evaluate(fontsReady);
       };
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (await target.evaluate((t) => getComputedStyle(t).display === 'contents')) shot.warnings.push(`${o.selector || 'body'} is display: contents, so it has no box of its own: nothing captured or measured. Point --selector at the element inside it`);
       else if (!(await settle())) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
@@ -463,7 +483,8 @@ async function shoot(o) {
               if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one, and so can the target
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
-              if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
+              // Opacity, because a child can undo visibility. The transition: a shadow root's own CSS would fade it out slowly.
+              if (pos === 'fixed' || pos === 'sticky') for (const [k, v] of [['transition', 'none'], ['opacity', '0']]) el.style.setProperty(k, v, 'important');
               if (!el.matches(':modal, :popover-open')) continue;
               el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
               // The page's own CSS doesn't reach into a shadow root.
@@ -504,6 +525,32 @@ async function shoot(o) {
           shot.png = file;
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
+      }
+    };
+    const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
+    for (const width of widths) {
+      // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
+      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
+      // a gutter makes a 393 capture render at 383.)
+      const mobile = width < 768;
+      const ctx = await browser.newContext({
+        viewport: { width, height },
+        deviceScaleFactor: scale,
+        hasTouch: mobile,
+        userAgent: UA,
+        reducedMotion: 'reduce',
+      });
+      const page = await ctx.newPage();
+      const shot = { width, status: null, warnings: [] };
+      meta.shots.push(shot);
+      // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.
+      await capture(page, shot, width).catch(async (e) => { if (shot.status === null || /crashed|closed/.test(e.message) || (await stayed(page))) throw e; });
+      // `theme dev` reloads the page when a file syncs, which undoes --hide and everything else done to the page.
+      if (!(await stayed(page))) {
+        for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${width}.${ext}`), { force: true });
+        delete shot.png;
+        const now = new URL(page.url());
+        shot.warnings.push(`the page reloaded, or left for another, during the capture (now at ${now.origin === new URL(origin.url).origin ? now.pathname : now.href}): nothing captured or measured. If a click did it, shoot that URL directly; if not, recapture`);
       }
       await ctx.close();
     }

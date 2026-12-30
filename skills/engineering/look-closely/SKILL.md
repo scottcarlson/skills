@@ -19,14 +19,15 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright and its Chromium; check both at once with
-`node -e "require('playwright').chromium.launch().then((b) => b.close())"`. Node finds a
-global install only through `NODE_PATH`, so if that fails, put
-`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front and try again; if that works, run the
+Playwright and its Chromium; check both at once, from the helper's folder so that the repo's own
+copy doesn't hide a missing one:
+`(cd <skill>/scripts && node -e "require('playwright').chromium.launch().then((b) => b.close())")`.
+Node finds a global install only through `NODE_PATH`, so if that fails, put
+`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front of `node` and try again; if that works, run the
 helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules` as an absolute path; never add it to the repo. If the
 install fails there is no capture and no compose: have the reader compare screenshots the user
 supplies by eye, and mark every other section visually unverified.
 
@@ -39,7 +40,7 @@ unverified. Map each Figma section to a CSS selector on the page, e.g.
 image read misses things.
 
 **Workspace (`<ws>`).** If the caller names a workspace, use it. Otherwise, if the task has
-a ticket dir, use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
+a ticket dir (`.ig.jira-tickets/<id-lowercased>-*/` at the repo root), use `look-closely/` inside it; failing both, `<repo>/.ig.look-closely/<slug>/`.
 Inside a repo, confirm it's gitignored with `git check-ignore`; if it isn't, add it to the file
 `git rev-parse --git-path info/exclude` names, not to `.gitignore`. Never use `/tmp`, because the
 user may be on a host that can't open it.
@@ -50,7 +51,8 @@ user may be on a host that can't open it.
 ```
 
 A state is a section of its own, named `<section>-<state>` (`cart-open`) in both its Figma PNG and
-`--name`. A second shot under the same name replaces the first.
+`--name`. A second shot under the same name replaces the first. Save supplied screenshots under the
+same names.
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
@@ -60,11 +62,19 @@ hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. 
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
-own server instructions direct. Each frame's width, from
-`get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
-access, use each 1x PNG's pixel width instead.
+own server instructions direct. Each breakpoint's capture width, the `<w>` in every file name, is
+the width of its *page* frame, even for a narrower section: a 480px drawer drawn on a 1440px page is
+captured at 1440. Take it from:
 
-- **PNGs.** Export at 1x through REST:
+- `get_metadata`;
+- with a token but no Figma MCP, `absoluteBoundingBox` in
+  `GET /v1/files/<key>/nodes?ids=<page frame id>&depth=1`. Skip `SPEC.md`;
+- with hand-exported PNGs and no Figma access, the pixel width of a full-width 1x PNG. For a
+  narrower one, ask which page it belongs to.
+
+Then make the pair:
+
+- **PNGs.** Export each section's own node at 1x through REST:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
@@ -105,11 +115,17 @@ never block.
 - Wherever this skill says to ask, put the question in the report and carry on.
 - Use the server, theme and workspace the caller gives you. Start a server only on a theme the
   caller names (`--theme <id>`), and never create a theme.
+- Start it with `--no-input` (Shopify CLI 4.9 or later), so a missing login or password ends it
+  instead of waiting. An older CLI rejects the flag: run that one with `</dev/null`. If it exits, or
+  prints no preview URL within 3 minutes, stop it and carry on as with no server.
 - A section that needs the user (an app block not yet placed, screenshots only they can take) is
   **visually unverified**. So is one whose capture is still invalid after two retries: move on.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
   sections visually unverified. With no Figma reference, mark them all unverified and return.
-- Without subagents, run the eyes and numbers passes yourself and say so.
+- Without subagents, nobody reads the frames, design context or shots: they'd fill the main session.
+  Export the PNGs with a token and reuse a `SPEC.md` that already exists. Compose, and run the numbers
+  pass with a script that prints only the mismatches. Report the visual read as skipped, and list
+  every hot band the numbers don't explain.
 
 ## The loop — round N (N ≤ 5)
 
@@ -122,9 +138,10 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
 
 - **Check `shop`, `theme` and `warnings` on stdout before anything else.** What they say
   decides what the shot is worth:
-  - **Invalid.** Fix the cause and recapture: the wrong store or theme; an HTTP error (except a 404
-    when the 404 page is the design); the password page, a redirect or a dropped parameter; nothing
-    captured; an element clipped, cut off or off the page; content still loading after a click.
+  - **Invalid.** Fix the cause and recapture: the wrong store or theme; no `Shopify.shop`; an HTTP error (except a 404
+    when the 404 page is the design); the password page, a redirect or a dropped parameter; a page
+    that reloaded mid-capture; nothing captured; an element clipped, cut off or off the page; content still loading,
+    unless the request the warning names isn't the section's.
   - **Recapture once.** A blank, empty or 0px element, or an image that didn't load. The same again
     means the page really renders that way: triage it as a delta.
   - **A caveat.** Anything else. The shot stands, and the warning says what not to trust in it.
@@ -154,7 +171,8 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - Stdout lists the hot bands, `widthDelta` and `heightDelta` (render minus Figma, in px) and
   `widthRatio`.
 - Resolve a width warning first. The cause is a wrong selector, Figma export padding
-  (shadow or bleed), or a real width bug.
+  (shadow or bleed), or a real width bug. On a supplied screenshot, a `widthRatio` of 2 or 3 is a
+  Retina capture: scale it to 1x and compose again.
 
 **3. Read and measure in parallel**, with fresh subagents: one reader per section, one for the
 numbers.
@@ -203,10 +221,15 @@ numbers.
 
 - Make the smallest change, written the way the repo writes it (follow its CLAUDE.md or AGENTS.md).
 - You may hand mechanical CSS edits to an implementation-tier agent.
-- Before recapturing, prove the change is being served: the dev server's log shows the sync
-  with no upload error, and the served HTML or CSS contains the new rule. You need both: a
-  capture that races the sync shows the old version, and the local server can show a file the store
-  rejected.
+- Before recapturing, prove the change is being served:
+  - **A dev server whose log you can read:** the log shows the sync with no upload error, and the
+    served HTML or CSS contains the new rule. You need both: a capture that races the sync shows the
+    old version, and the local server can show a file the store rejected.
+  - **A dev server in the user's own terminal:** find the rule on the local server, and on the
+    storefront with `?preview_theme_id=<id>`, which shows what the store has. If the store is
+    password-protected, ask the user for the log; unattended, report the upload as unconfirmed.
+  - **A theme preview:** the push finished without errors, and the served CSS contains the rule.
+  - **Supplied screenshots:** only ones taken after the change was live on that page count.
 - A "fixed" status is only ever recorded from the next round's capture, never from the edit.
 
 **Stop when** any of these is true:
@@ -309,6 +332,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
 | Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
+| Section background white in Figma only | the colour is on the page frame, and the export leaves out whatever is behind the section | export it again with `&contents_only=false`, which also brings in anything overlapping, such as a sticky header |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
 | Animation missing, or a desktop variant at a phone width | every capture asks for reduced motion and sends a desktop user agent | a `prefers-reduced-motion` rule or a user-agent check in the theme |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
@@ -329,7 +353,7 @@ Write it to `<ws>/REPORT.md` as well as returning it, so the triaged result outl
 
 One table per section with columns: breakpoint | delta | severity | outcome. The outcome
 is one of: fixed in round N, remaining (design call / stuck / out of scope / not attempted: round
-cap or preview), or artifact.
+cap, preview or supplied screenshots), or artifact.
 Below the tables:
 - rounds used;
 - sections visually unverified, and why;
