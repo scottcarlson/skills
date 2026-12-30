@@ -248,7 +248,8 @@ function measure(root) {
       if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
       return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.color))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
     });
-    if (!ownText && !media && !Object.keys(painted).length && !spaced && el !== root) {
+    const rounded = round(cs) && (clips('X') || clips('Y')); // the corners show on what it clips
+    if (!ownText && !media && !Object.keys(painted).length && !spaced && !rounded && el !== root) {
       out.push(...pseudos);
       continue;
     }
