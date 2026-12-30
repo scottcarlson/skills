@@ -92,9 +92,14 @@ function measure(root) {
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
   // Translucent ones become #rrggbb/75%, one token, the way Figma states them.
+  // color-mix() and relative colours compute to color(srgb 0.07 0.2 0.34 / 0.5): the same channels, as 0–1.
+  const byte = (v) => Math.min(255, Math.max(0, Math.round(v * 255) || 0)); // out of gamut is clamped; `none` is 0
   const hex = (c) =>
-    c.replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/g, (_, r, g, b, a) =>
-      '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
+    c
+      .replace(/color\(srgb ([\w.+-]+) ([\w.+-]+) ([\w.+-]+)(?: \/ ([\d.e+-]+))?\)/g, (_, r, g, b, a) => `rgba(${[r, g, b].map(byte).join(', ')}${a === undefined ? '' : `, ${a}`})`)
+      .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
+        '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
+  const clear = (c) => /[,/] 0\)$/.test(c); // alpha 0, however the colour is written
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
@@ -117,7 +122,7 @@ function measure(root) {
     const bordered = borders.some((b) => b !== '0');
     const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
     const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
-    const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || bordered || outlined || images.length || cs.boxShadow !== 'none';
+    const boxed = !clear(cs.backgroundColor) || bordered || outlined || images.length || cs.boxShadow !== 'none';
     // A transparent flex/grid wrapper still carries the design's gap and padding.
     const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
     if (!ownText && !media && !boxed && !spaced && el !== root) continue;
@@ -137,7 +142,7 @@ function measure(root) {
     let opacity = 1;
     for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
     if (opacity < 1) m.opacity = `${Math.round(opacity * 100)}%`;
-    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
+    if (!clear(cs.backgroundColor)) m.bg = hex(cs.backgroundColor);
     if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
     if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
     if (images.length) m.image = images.join(' + ');
