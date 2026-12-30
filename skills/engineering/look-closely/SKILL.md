@@ -114,6 +114,9 @@ never block.
 - Wherever this skill says to ask, put the question in the report and carry on.
 - Use the server, theme and workspace the caller gives you. Start a server only on a theme the
   caller names (`--theme <id>`), and never create a theme.
+- Start it with `--no-input` (Shopify CLI 4.9 or later), so a missing login or password ends it
+  instead of waiting. An older CLI rejects the flag: run that one with `</dev/null`. If it exits, or
+  prints no preview URL within 3 minutes, stop it and carry on as with no server.
 - A section that needs the user (an app block not yet placed, screenshots only they can take) is
   **visually unverified**. So is one whose capture is still invalid after two retries: move on.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
