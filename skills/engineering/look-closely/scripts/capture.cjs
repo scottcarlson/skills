@@ -133,6 +133,10 @@ function measure(root) {
       m.color = hex(field && !el.value ? getComputedStyle(el, '::placeholder').color : cs.color);
       m.align = cs.textAlign;
     }
+    // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
+    let opacity = 1;
+    for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
+    if (opacity < 1) m.opacity = `${Math.round(opacity * 100)}%`;
     if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
     if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
     if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);

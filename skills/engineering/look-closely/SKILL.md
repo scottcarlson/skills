@@ -144,7 +144,8 @@ numbers.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
   value. Tolerances: >1px on sizes, spacing, radius and border width; >0.2px on tracking; any
-  difference in font family or weight, colour, border style, shadow or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  difference in font family or weight, colour, border style, shadow or case. A row's `opacity` is
+  the element's own times its ancestors': set it against the Figma layer's opacity, or the `/75%` on its fill. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
 - Subagents return text. You write `round-N/DELTAS.md` with the union of both.
 
