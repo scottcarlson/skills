@@ -38,8 +38,8 @@ Inside a repo, confirm it's gitignored with `git check-ignore`. Never use `/tmp`
 user may be on a host that can't open it.
 
 ```
-<ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/round-N/{captures, diffs, tiles, DELTAS.md}
-<ws>/REPORT.md
+<ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/REPORT.md
+<ws>/round-N/<section>-<w>{.png, .json, -diff.png, -tile-NN.png}   <ws>/round-N/DELTAS.md
 ```
 
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
@@ -118,7 +118,8 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - Resolve a width warning first. The cause is a wrong selector, Figma export padding
   (shadow or bleed), or a real width bug.
 
-**3. Read and measure in parallel**, as two fresh subagents.
+**3. Read and measure in parallel**, with fresh subagents: one reader per section, one for the
+numbers.
 
 - **Eyes.** Use the image-reading tier: `exhaustive-reasoner` where defined, otherwise the
   strongest available model. It reads images only and never edits. Use a *new* agent every
