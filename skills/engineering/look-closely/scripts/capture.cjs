@@ -291,7 +291,7 @@ function measure(root) {
     const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
       const ps = getComputedStyle(el, which);
       if (/^(none|normal)$/.test(ps.content) || ps.display === 'none' || ps.visibility !== 'visible' || ps.opacity === '0') return [];
-      const text = (ps.content.match(/^"(.*)"$/)?.[1] ?? '').trim();
+      const text = (ps.content.match(/^"((?:[^"\\]|\\.)*)"/)?.[1] ?? '').trim(); // not the alt text after a slash: "→" / "Next"
       const own = { ...paint(ps), ...(/url\(/.test(ps.content) && { image: 'content' }) };
       const sum = (...keys) => (ps.boxSizing === 'border-box' ? 0 : keys.reduce((n, k) => n + parseFloat(ps[k]), 0));
       const size = [ // NaN for an inline one, whose size is auto
