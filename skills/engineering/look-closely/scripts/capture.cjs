@@ -302,6 +302,12 @@ async function shoot(o) {
       await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
       const stayed = () => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
       const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
+      // A modal <dialog> keeps the rest of the page inert however well it's hidden: every step would time out.
+      if (steps.length && o.hide && (await page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.matches(':modal')), o.hide))) {
+        shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
+        await ctx.close();
+        continue;
+      }
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed())) break;
