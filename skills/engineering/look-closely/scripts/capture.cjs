@@ -345,7 +345,7 @@ async function shoot(o) {
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
-        '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
+        '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;caret-color:transparent!important}' +
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
       // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
       if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
@@ -405,8 +405,11 @@ async function shoot(o) {
       else {
         const missing = await target.evaluate(missingImages);
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
-        // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
+        // The CSS above stops CSS animations. Finish script-driven ones, or cancel them if endless, and transitions:
+        // that fires transitionend, which a script may be waiting for before it shows the next panel.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
+        // From here a slideshow that moves on jumps to its next slide: nothing is shot halfway through a fade.
+        await page.addStyleTag({ content: '*,*::before,*::after{transition:none!important}' });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const { rows, fonts } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
