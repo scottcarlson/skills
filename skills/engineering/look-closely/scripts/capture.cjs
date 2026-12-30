@@ -290,11 +290,16 @@ async function shoot(o) {
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
-      for (const sel of o.click || []) await page.locator(sel).filter({ visible: true }).first().click();
-      if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
-      if (o.click || o.hover) {
-        await page.waitForTimeout(800);
-        if (!(await page.evaluate(() => window.__lookClosely))) {
+      const stayed = () => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
+      const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
+      for (const [act, sel] of steps) {
+        // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
+        if (!(await stayed())) break;
+        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed()) throw e; });
+      }
+      if (steps.length) {
+        if (await stayed()) await page.waitForTimeout(800);
+        if (!(await stayed())) {
           shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
           await ctx.close();
           continue;
