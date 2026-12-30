@@ -160,6 +160,13 @@ function unstick(root) {
       for (const [k, v] of [['position', 'relative'], ['inset', 'auto'], ['isolation', 'isolate']]) el.style.setProperty(k, v, 'important');
 }
 
+// Runs in the page: false if fonts are still loading after 10s. The two frames let the browser request a
+// font that a state has only just put on the page.
+async function fontsReady() {
+  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  return Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]);
+}
+
 async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
@@ -201,7 +208,7 @@ async function shoot(o) {
         let left = 60;
         for (let y = 0; y < document.body.scrollHeight && left; y += step, left--) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
         scrollTo(0, 0);
-        await document.fonts.ready;
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]);
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
@@ -230,8 +237,10 @@ async function shoot(o) {
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else if (!(await page.evaluate(fontsReady))) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
       else {
         await page.waitForTimeout(o.selector ? 1500 : 1000);
+        await page.evaluate(fontsReady); // the wait can bring in more text
         // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
