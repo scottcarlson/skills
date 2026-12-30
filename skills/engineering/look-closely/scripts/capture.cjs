@@ -193,6 +193,8 @@ async function shoot(o) {
         if (o.selector) await target.scrollIntoViewIfNeeded();
         await target.evaluate(forcePaint);
         await page.waitForTimeout(o.selector ? 1500 : 1000);
+        // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
+        await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const rows = await target.evaluate(measure);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
