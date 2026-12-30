@@ -61,11 +61,19 @@ hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. 
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
-own server instructions direct. Each frame's width, from
-`get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
-access, use each 1x PNG's pixel width instead.
+own server instructions direct. Each breakpoint's capture width, the `<w>` in every file name, is
+the width of its *page* frame, even for a narrower section: a 480px drawer drawn on a 1440px page is
+captured at 1440. Take it from:
 
-- **PNGs.** Export at 1x through REST:
+- `get_metadata`;
+- with a token but no Figma MCP, `absoluteBoundingBox` in
+  `GET /v1/files/<key>/nodes?ids=<page frame id>&depth=1`. Skip `SPEC.md`;
+- with hand-exported PNGs and no Figma access, the pixel width of a full-width 1x PNG. For a
+  narrower one, ask which page it belongs to.
+
+Then make the pair:
+
+- **PNGs.** Export each section's own node at 1x through REST:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
