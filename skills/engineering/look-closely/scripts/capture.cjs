@@ -176,6 +176,7 @@ async function shoot(o) {
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      if (/\/password\/?$/.test(new URL(page.url()).pathname)) shot.warnings.push('landed on the store password page, not the page you asked for');
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
       const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');

@@ -79,7 +79,8 @@ access, use each 1x PNG's pixel width instead.
 serves contains the change under test: work in an unmerged PR isn't on the base branch, and
 you'd be comparing the old version. Any URL works as a target, including a theme preview
 (`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
-stdout shows that id. A fix reaches a preview only once it is pushed to that theme, so without
+stdout shows that id. On a password-protected store that URL lands on the password page, and
+the script can't sign in: use supplied screenshots. A fix reaches a preview only once it is pushed to that theme, so without
 that, stop after one compare.
 
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
@@ -235,7 +236,8 @@ for the list. If your harness can't continue a subagent, give a second one the l
   `--theme-app-extension-port` changes it). It proxies the dev store's storefront with your
   local blocks and assets. Capture that URL like a theme dev URL.
 - The host theme is set by `--theme`; otherwise it is the dev store's live theme.
-- Dev stores are password-protected, so the preview needs the store password.
+- Dev stores are password-protected. Start `app dev` with `--store-password <pw>`, or it may
+  stop to ask; its local server then signs in for you.
 - **An app block renders only where it has been added to a template on that host theme.**
   If it isn't on the page, ask the user to add it in the theme editor or to name a page
   that has it. Don't chase a missing block.
