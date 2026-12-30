@@ -42,7 +42,8 @@ user may be on a host that can't open it.
 <ws>/REPORT.md
 ```
 
-**Figma onto disk, once.** If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
+**Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
+context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. With the Figma URL and a token, first compare the
 file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. If you can't
 check, reuse both and report their freshness as unverified. A planning session can run this
@@ -56,11 +57,10 @@ and call the Figma MCP as its own server instructions direct. Each frame's width
   the environment or the repo's `.env`. Read only that variable and never print it.
 - **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
   to the node's native long edge. Or fetch the asset URLs from `get_design_context` with
-  `curl`. If you end up with only an inline image, the reader uses it directly. Diff and
+  `curl`. If only an inline image is available, the reader fetches that frame itself. Diff and
   tiles are then skipped for that frame; say so in the report.
-- **SPEC.md.** Delegate this to a subagent, because design context is bulk. It uses the
-  Figma MCP the same way, plus `get_variable_defs`. It writes one
-  row per visible element:
+- **SPEC.md.** Use the Figma MCP the same way, plus `get_variable_defs`. Write one row per
+  visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
   - text and background colour as hex;
