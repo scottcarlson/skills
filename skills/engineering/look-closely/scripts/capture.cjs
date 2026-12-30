@@ -196,6 +196,7 @@ function measure(root) {
   const dim = (opacity) => opacity < 1 && { opacity: `${Math.round(opacity * 100)}%` };
   const round = (cs) => /[1-9]/.test(cs.borderRadius) && { radius: cs.borderRadius };
   const out = [];
+  const outside = new Set(); // measured, but not in the crop: a menu that opens below its header
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
   const windows = new Map();
@@ -251,6 +252,12 @@ function measure(root) {
       out.push(...pseudos);
       continue;
     }
+    // By its centre: grids and badges overhang by a few px everywhere. Off the page altogether is a closed drawer.
+    if (root !== document.body && (ownText || media || Object.keys(painted).length)) {
+      const [cx, cy] = [(Math.max(r.left, left) + Math.min(r.right, right)) / 2, (Math.max(r.top, top) + Math.min(r.bottom, bottom)) / 2];
+      const within = (b, x, y) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+      if (!within(r0, cx, cy) && within({ left: 0, top: 0, right: document.documentElement.scrollWidth, bottom: document.documentElement.scrollHeight }, cx + scrollX, cy + scrollY)) outside.add(name);
+    }
     const m = {
       el: name,
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
@@ -268,7 +275,7 @@ function measure(root) {
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m, ...pseudos);
   }
-  return { rows: out, fonts: [...fonts] };
+  return { rows: out, fonts: [...fonts], outside: [...outside] };
 }
 
 // What hide() in the capture marks: things its inline styles can't reach.
@@ -486,7 +493,7 @@ async function shoot(o) {
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const { rows, fonts } = await target.evaluate(measure);
+        const { rows, fonts, outside } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
@@ -505,6 +512,7 @@ async function shoot(o) {
         if (hollow || bare) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
+        if (outside.length) shot.warnings.push(`outside the target's box, so in the JSON but not in the PNG: ${outside.slice(0, 5).join(', ')}. If the design shows it, shoot it with a --selector of its own`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
