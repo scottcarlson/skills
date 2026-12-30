@@ -464,7 +464,10 @@ async function shoot(o) {
               if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
               if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
-              if (el.matches(':modal, :popover-open')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              if (!el.matches(':modal, :popover-open')) continue;
+              el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              // The page's own CSS doesn't reach into a shadow root.
+              if (root.host) root.append(Object.assign(document.createElement('style'), { textContent: '[data-look-closely-hidden]::backdrop{display:none!important}' }));
             }
           };
           hide(document.body);
