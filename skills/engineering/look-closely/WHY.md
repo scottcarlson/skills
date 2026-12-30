@@ -59,6 +59,7 @@ then forgotten:
 - frozen animations;
 - clip capture instead of element screenshots;
 - measuring before the screenshot, which can make a carousel re-scroll;
+- holding the page still during a full-page screenshot, which resizes it and closes open menus;
 - no scrollbar gutter;
 - hidden sticky chrome;
 - real-pointer states;

@@ -5,6 +5,7 @@
 //   node capture.cjs shoot <url> --out <dir> --widths 1440,393 [--selector <css>] [--name <slug>]
 //        [--scale 1] [--height 900] [--hide "<css>,<css>"] [--click <css>]... [--hover <css>]
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
+//   node capture.cjs check
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
 //           every visible element under it, and each ::before/::after that paints something: `size` only, no
@@ -14,6 +15,7 @@
 //           Every shot asks for reduced motion and sends a desktop Chrome user agent, whatever the width.
 // compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
 //           (Figma left | render right, native resolution); hot bands as JSON on stdout
+// check   → exits 0 if this file can find a recent enough Playwright and launch its Chromium
 
 const fs = require('fs');
 const net = require('net');
@@ -32,8 +34,9 @@ const UA =
 const FLAGS = {
   shoot: ['out', 'widths', 'selector', 'name', 'scale', 'height', 'hide', 'click', 'hover'],
   compose: ['tile'],
+  check: [],
 };
-const POSITIONAL = { shoot: 1, compose: 3 }; // <url> | <figma.png> <render.png> <out-prefix>
+const POSITIONAL = { shoot: 1, compose: 3, check: 0 }; // <url> | <figma.png> <render.png> <out-prefix>
 
 // Strict on purpose: an ignored typo shoots the wrong widths, or the whole page, without saying so.
 function args(argv, known, positional) {
@@ -100,9 +103,15 @@ async function resolveOrigin(url) {
 function addBoxes() {
   const flat = /^(contents|inline)$/; // no box of its own
   window.__lookCloselyBoxes = {
+    // The element around this one as drawn: past a shadow root, and through the slot it's shown in.
+    parent(n) {
+      do n = n.assignedSlot || n.parentNode || n.host; while (n && n.nodeType !== 1);
+      return n;
+    },
     // The parent, or for an absolute or fixed element its containing block. That can be an ancestor with a transform or
     // containment (forcePaint adds some), positioned or not. null is the page or the viewport.
     container(el, up = (n) => n.parentElement) {
+      if (el.matches(':modal, :popover-open')) return null; // drawn over the page, so nothing around it clips it
       const { position } = getComputedStyle(el);
       let box = up(el);
       if (!/^(absolute|fixed)$/.test(position)) return box;
@@ -119,6 +128,26 @@ function addBoxes() {
       const cs = getComputedStyle(box);
       return !flat.test(cs.display) && (cs[`overflow${axis}`] !== 'visible' || /paint|strict|content/.test(cs.contain));
     },
+    // Where a clipping box lets things through, as drawn: its client sizes are as written, before any transform.
+    inside(box) {
+      const r = box.getBoundingClientRect();
+      const [sx, sy] = [box.offsetWidth ? r.width / box.offsetWidth : 1, box.offsetHeight ? r.height / box.offsetHeight : 1]; // an <svg> has none
+      const [left, top] = [r.left + box.clientLeft * sx, r.top + box.clientTop * sy];
+      return { left, top, right: left + box.clientWidth * sx, bottom: top + box.clientHeight * sy };
+    },
+  };
+}
+
+// Added to every page, before its own scripts. A full-page shot makes Chromium resize the page to 1x1 and back, across the
+// theme's breakpoints, and themes close menus, modals and accordions on that. These listeners come first, so they can stop it.
+function addHold() {
+  const stop = (e) => { if (window.__lookCloselyShooting) e.stopImmediatePropagation(); };
+  for (const target of [window, window.visualViewport]) target?.addEventListener('resize', stop, true);
+  const { matchMedia } = window;
+  window.matchMedia = (query) => {
+    const list = matchMedia.call(window, query);
+    list.addEventListener('change', stop);
+    return list;
   };
 }
 
@@ -216,6 +245,7 @@ function measure(root) {
   const boxed = (el) => { while (getComputedStyle(el).display === 'contents') el = el.parentElement; return el; };
   const boxes = window.__lookCloselyBoxes;
   const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
+  let filled = false; // whether anything inside root can be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
@@ -223,17 +253,18 @@ function measure(root) {
     const r = contents ? textBox(el) : el.getBoundingClientRect();
     const [left, top, right, bottom] = windows.get(boxes.container(el)) ?? [-Infinity, -Infinity, Infinity, Infinity];
     const clips = (axis) => el !== document.body && boxes.clips(el, axis); // the page's own overflow belongs to the viewport
-    const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
+    const own = boxes.inside(el);
     const inner = [
-      clips('X') ? Math.max(left, x0) : left,
-      clips('Y') ? Math.max(top, y0) : top,
-      clips('X') ? Math.min(right, x0 + el.clientWidth) : right,
-      clips('Y') ? Math.min(bottom, y0 + el.clientHeight) : bottom,
+      clips('X') ? Math.max(left, own.left) : left,
+      clips('Y') ? Math.max(top, own.top) : top,
+      clips('X') ? Math.min(right, own.right) : right,
+      clips('Y') ? Math.min(bottom, own.bottom) : bottom,
     ];
     windows.set(el, inner);
     if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || (contents && cs.visibility !== 'visible') || !boxed(el).checkVisibility({ opacityProperty: true, visibilityProperty: !contents })) continue;
+    if (el !== root) filled = true;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
@@ -249,7 +280,7 @@ function measure(root) {
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
     let drawn = new DOMMatrix();
-    for (let n = el; n instanceof Element; n = n.parentElement) {
+    for (let n = el; n; n = boxes.parent(n)) {
       const ns = getComputedStyle(n);
       opacity *= ns.opacity;
       if (/^(contents|inline)$/.test(ns.display)) continue; // transforms don't apply
@@ -263,7 +294,7 @@ function measure(root) {
     const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
       const ps = getComputedStyle(el, which);
       if (/^(none|normal)$/.test(ps.content) || ps.display === 'none' || ps.visibility !== 'visible' || ps.opacity === '0') return [];
-      const text = (ps.content.match(/^"(.*)"$/)?.[1] ?? '').trim();
+      const text = (ps.content.match(/^"((?:[^"\\]|\\.)*)"/)?.[1] ?? '').trim(); // not the alt text after a slash: "→" / "Next"
       const own = { ...paint(ps), ...(/url\(/.test(ps.content) && { image: 'content' }) };
       const sum = (...keys) => (ps.boxSizing === 'border-box' ? 0 : keys.reduce((n, k) => n + parseFloat(ps[k]), 0));
       const size = [ // NaN for an inline one, whose size is auto
@@ -307,7 +338,7 @@ function measure(root) {
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m, ...pseudos);
   }
-  return { rows: out, fonts: [...fonts], outside: [...outside] };
+  return { rows: out, fonts: [...fonts], outside: [...outside], filled };
 }
 
 // What hide() in the capture marks: things its inline styles can't reach.
@@ -329,7 +360,7 @@ function rails(root) {
 function forcePaint(root) {
   // Ancestors too: a click can scroll the target off screen, and an `auto` box around it then stops painting it.
   const around = [];
-  for (let n = root.parentElement; n; n = n.parentElement) around.push(n);
+  for (let n = root; (n = window.__lookCloselyBoxes.parent(n)); ) around.push(n);
   for (const el of [...around, root, ...root.querySelectorAll('*')]) {
     const { contentVisibility, contain } = getComputedStyle(el);
     if (contentVisibility !== 'auto') continue;
@@ -371,8 +402,9 @@ async function missingImages(root) {
   const painted = (ps) => !/^(none|normal)$/.test(ps.content) && ps.display !== 'none' && ps.visibility === 'visible';
   const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true }))
     .flatMap((e) => [getComputedStyle(e), ...['::before', '::after'].map((which) => getComputedStyle(e, which)).filter(painted)]);
-  // data: can't fail to arrive, and # points at an SVG mask in the page.
-  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  // data: can't fail to arrive, and neither can an SVG mask in the page itself (#id). One in another file can (masks.svg#id).
+  const bare = (u) => u.split('#')[0];
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage} ${cs.content}`.matchAll(/url\("((?!data:|#)[^"]+)"\)/g)].map((m) => m[1])).filter((u) => bare(u) !== bare(location.href)));
   for (const v of [root, ...root.querySelectorAll('video')]) if (v.poster && v.checkVisibility({ visibilityProperty: true })) urls.add(v.poster);
   const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
     Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
@@ -392,7 +424,11 @@ async function shoot(o) {
   const name = o.name || 'capture';
   if (/[\\/]/.test(name)) throw new Error(`--name is a file name, not a path: ${name}`); // or the cleanup below deletes outside --out
   // A retry into the same dir must never report the last run's files as this run's.
-  for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
+  const discard = (shot, w) => {
+    for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
+    delete shot.png;
+  };
+  for (const w of widths) discard({}, w);
   const origin = await resolveOrigin(url);
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
@@ -400,15 +436,18 @@ async function shoot(o) {
     const capture = async (page, shot, width) => {
       // What the page fetches (recommendations on scroll, a cart drawer on click) isn't there until it arrives. Not
       // other origins, or the pixels Shopify runs in iframes: analytics and chat widgets never go quiet.
-      const [pending, late] = [new Set(), new Set()];
+      const [pending, late, loading] = [new Set(), new Set(), new Set()]; // `loading` is what holds up the load event
       page.on('request', (r) => /^(fetch|xhr)$/.test(r.resourceType()) && r.frame() === page.mainFrame() && pending.add(r));
-      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => (pending.delete(r), late.delete(r)));
+      page.on('request', (r) => /^(document|stylesheet|script|image|font|media)$/.test(r.resourceType()) && loading.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => [pending, late, loading].forEach((set) => set.delete(r)));
       const quiet = async (seconds) => {
         const own = () => [...pending].filter((r) => new URL(r.url()).origin === new URL(page.url()).origin);
         for (let i = 0; i < seconds * 4 && own().length && (await stayed(page)); i++) await page.waitForTimeout(250);
         for (const r of own()) (pending.delete(r), late.add(r)); // or the next wait repeats this one for a long poll
       };
-      const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      const res = await page.goto(origin.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      // One image or third-party script that never answers holds up `load` for good: carry on, and name it below.
+      await page.waitForLoadState('load', { timeout: 30000 }).catch(() => loading.forEach((r) => late.add(r)));
       shot.status = res && res.status();
       await page.evaluate(() => { window.__lookClosely = true; }); // gone if the page reloads, or a click loads a new one
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
@@ -429,6 +468,9 @@ async function shoot(o) {
       const wanted = asked.searchParams.get('preview_theme_id');
       const swapped = Boolean(wanted && (themeId || shot.shop) && String(themeId) !== wanted);
       if (swapped) shot.warnings.push(`asked for theme ${wanted}, but ${themeId ? `the store served ${themeId}: deleted, or a wrong id?` : "the page doesn't say which theme it is"}`);
+      // A myshopify.com address names its store, and `shop` is always one, even on the store's own domain.
+      const elsewhere = Boolean(shot.shop && /\.myshopify\.com$/.test(asked.hostname) && shot.shop.toLowerCase() !== asked.hostname);
+      if (elsewhere) shot.warnings.push(`asked for ${asked.hostname}, but ${shot.shop} answered: a different store, or a renamed one. If it's the right one, use that address`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
@@ -436,7 +478,7 @@ async function shoot(o) {
       }
       const steps = [...(o.click || []).map((sel) => ['click', sel]), ...(o.hover ? [['hover', o.hover]] : [])];
       // The same selector can press a different control there, on a store with live data.
-      if (steps.length && (moved || dropped.length || swapped || !shot.shop)) {
+      if (steps.length && (moved || dropped.length || swapped || elsewhere || !shot.shop)) {
         shot.warnings.push('no --click or --hover was run, because this looks like the wrong page: nothing captured or measured');
         return;
       }
@@ -479,10 +521,20 @@ async function shoot(o) {
         shot.warnings.push('--hide covers an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
         return;
       }
+      // A locator that's still waiting when another page loads finds its match there, and clicks it. An element can't leave its page.
+      const perform = async (act, sel) => {
+        for (const until = Date.now() + 30000; await stayed(page); ) {
+          const el = await page.locator(sel).filter({ visible: true }).first().elementHandle({ timeout: Math.max(1000, until - Date.now()) });
+          if (!(await el.evaluate(() => window.__lookClosely === true))) return;
+          // The page may redraw or hide this one while we wait, so look it up again. A trial doesn't click: nothing is clicked twice.
+          const ready = await el[act]({ trial: true, timeout: 5000 }).then(() => true, (e) => { if (Date.now() > until) throw e; });
+          if (ready) return el[act]();
+        }
+      };
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed(page))) break;
-        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed(page)) throw e; });
+        await perform(act, sel).catch(async (e) => { if (await stayed(page)) throw e; });
       }
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
@@ -515,7 +567,7 @@ async function shoot(o) {
       const found = await target.count();
       const boxless = found && (await target.evaluate((t) => getComputedStyle(t).display === 'contents'));
       const settled = found && !boxless && (await settle());
-      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url())).map((u) => (u.origin === new URL(page.url()).origin ? '' : u.host) + u.pathname).join(', ')}. The shot may show a placeholder`);
       if (!found) {
         const shown = await page.locator(o.selector).evaluateAll((all) => all.map((e) => e.checkVisibility({ visibilityProperty: true })));
         const why = !shown.length ? `nothing on the page matches ${o.selector}` : `${o.selector} is on the page but ${shown.some(Boolean) ? '0px tall or wide' : 'hidden'}`;
@@ -525,14 +577,15 @@ async function shoot(o) {
       else {
         if (missing.length) shot.warnings.push(`${missing.length} image(s) not loaded: ${missing.slice(0, 5).join(', ')}`);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const { rows, fonts, outside } = await target.evaluate(measure);
+        const { rows, fonts, outside, filled } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
-        const hollow = await target.evaluate((t) => t.childElementCount > 0 && ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && ![...t.querySelectorAll('*')].some((e) => {
-          const r = e.getBoundingClientRect();
-          return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-        }));
+        // A 1x1 child is a label for screen readers, on an icon button say: not content that failed to show.
+        const hollow = !filled && (await target.evaluate((t) => ![...t.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()) && [...t.querySelectorAll('*')].some((e) => {
+          const { width, height } = e.getBoundingClientRect();
+          return !(width && height && width <= 1 && height <= 1);
+        })));
         // An app block with nothing to show can leave only a padded wrapper, with no children to look at.
         const bare = rows.length === 1 && !['bg', 'image', 'border', 'outline', 'shadow'].some((k) => k in rows[0]) &&
           (await target.evaluate((t) => !t.childElementCount && !t.shadowRoot && !t.textContent.trim() && !/^(img|svg|picture|video|canvas|iframe|embed|object|input|select|textarea|button)$/i.test(t.tagName)));
@@ -546,7 +599,7 @@ async function shoot(o) {
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
         if (outside.length) shot.warnings.push(`outside the target's box, so in the JSON but not in the PNG: ${outside.slice(0, 5).join(', ')}. If the design shows it, shoot it with a --selector of its own`);
         const before = await target.evaluate(rails);
-        // Clip from the full page instead of an element screenshot: element screenshots scroll
+        // Clip from the page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
         const clip = o.selector && (await target.evaluate((t, css) => {
@@ -579,29 +632,37 @@ async function shoot(o) {
           // A scroller or clipping box above the target shows only part of it, and the PNG is the full size either way.
           let cut;
           const boxes = window.__lookCloselyBoxes;
-          const parent = (n) => { do n = up(n); while (n && n.nodeType !== 1); return n; }; // past a shadow root
-          for (let p = boxes.container(t, parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, parent)) {
-            const b = p.getBoundingClientRect();
-            const [x0, y0] = [b.left + p.clientLeft, b.top + p.clientTop];
-            const overX = boxes.clips(p, 'X') && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
-            const overY = boxes.clips(p, 'Y') && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
+          for (let p = boxes.container(t, boxes.parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, boxes.parent)) {
+            const b = boxes.inside(p);
+            const overX = boxes.clips(p, 'X') && (r.left < b.left - 1 || r.right > b.right + 1);
+            const overY = boxes.clips(p, 'Y') && (r.top < b.top - 1 || r.bottom > b.bottom + 1);
             if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
           }
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
           const off = x + r.width <= 0 || y + r.height <= 0 || x >= page.scrollWidth || y >= page.scrollHeight;
-          return { x, y, width: r.width, height: r.height, cut, off };
+          const fits = r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+          return { x, y, left: r.left, top: r.top, width: r.width, height: r.height, cut, off, fits };
         }, HIDDEN));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && (clip.height < 2 || clip.width < 2)) shot.warnings.push(`element is ${Math.round(clip.width)}px wide and ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
         else {
-          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });
+          // In view, it needs no full-page shot, and so no resize (see addHold), which can also move a carousel.
+          const area = clip && { width: clip.width, height: clip.height, ...(clip.fits ? { x: clip.left, y: clip.top } : { x: clip.x, y: clip.y }) };
+          await page.evaluate(() => { window.__lookCloselyShooting = true; });
+          const png = await page.screenshot({ path: file, fullPage: !clip?.fits, ...(area && { clip: area }) });
           const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
           if (clip && (w < Math.floor(clip.width * scale) - 1 || h < Math.floor(clip.height * scale) - 1))
             shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page`);
           shot.png = file;
+          // It can still close by itself: on a timer, or because the pointer left.
+          const height = clip && (await target.count()) && (await target.evaluate((t) => t.getBoundingClientRect().height));
+          if (clip && (!height || Math.abs(height - clip.height) > 1)) {
+            discard(shot, width);
+            shot.warnings.push(`the target ${height ? `went from ${Math.round(clip.height)}px to ${Math.round(height)}px tall` : 'closed'} while it was being shot: nothing captured or measured`);
+          }
         }
-        if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
+        if (shot.png && (await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
     };
     const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
@@ -619,14 +680,14 @@ async function shoot(o) {
       });
       const page = await ctx.newPage();
       await page.addInitScript(addBoxes);
+      await page.addInitScript(addHold);
       const shot = { width, status: null, warnings: [] };
       meta.shots.push(shot);
       // An error because the page reloaded is reported below. A page that never loaded, or crashed, stops the run.
       await capture(page, shot, width).catch(async (e) => { if (shot.status === null || /crashed|closed/.test(e.message) || (await stayed(page))) throw e; });
       // `theme dev` reloads the page when a file syncs, which undoes --hide and everything else done to the page.
       if (!(await stayed(page))) {
-        for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${width}.${ext}`), { force: true });
-        delete shot.png;
+        discard(shot, width);
         const now = new URL(page.url());
         shot.warnings.push(`the page reloaded, or left for another, during the capture (now at ${now.origin === new URL(origin.url).origin ? now.pathname : now.href}): nothing captured or measured. If a click did it, shoot that URL directly; if not, recapture`);
       }
@@ -645,14 +706,16 @@ async function compose(o) {
   const tile = positive(o.tile ?? 800, 'tile');
   const dir = path.dirname(path.resolve(prefix));
   fs.mkdirSync(dir, { recursive: true });
+  const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+  const [figmaUri, renderUri] = [figma, render].map(uri); // before the cleanup: a wrong path mustn't cost the last run's files
   // A shorter recapture makes fewer tiles: drop the last run's so none are left over.
   const stale = (f) => f.startsWith(path.basename(prefix)) && /^-(diff|tile-\d+)\.png$/.test(f.slice(path.basename(prefix).length));
+  for (const f of [figma, render]) if (path.dirname(path.resolve(f)) === dir && stale(path.basename(f))) throw new Error(`${f} has the name of a file this run writes: rename it, or use another <out-prefix>`);
   for (const f of fs.readdirSync(dir).filter(stale)) fs.rmSync(path.join(dir, f));
-  const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   try {
     const page = await browser.newPage();
-    await page.setContent(`<body style="margin:0"><img id=a src="${uri(figma)}"><img id=b src="${uri(render)}"></body>`);
+    await page.setContent(`<body style="margin:0"><img id=a src="${figmaUri}"><img id=b src="${renderUri}"></body>`);
     const result = await page.evaluate(async (T) => {
       const [a, b] = [document.getElementById('a'), document.getElementById('b')];
       await Promise.all([a, b].map((i) => i.decode()));
@@ -730,6 +793,11 @@ async function compose(o) {
   }
 }
 
+async function check() {
+  await (await chromium.launch({ args: ['--disable-dev-shm-usage'] })).close();
+  console.log(`ok: Playwright ${version} and its Chromium`);
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
-if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose …  (see header)'), process.exit(2));
-(async () => ({ shoot, compose })[cmd](args(rest, FLAGS[cmd], POSITIONAL[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));
+if (!FLAGS[cmd]) (console.error('usage: capture.cjs shoot|compose|check …  (see header)'), process.exit(2));
+(async () => ({ shoot, compose, check })[cmd](args(rest, FLAGS[cmd], POSITIONAL[cmd])))().catch((e) => (console.error(e.message), process.exit(1)));

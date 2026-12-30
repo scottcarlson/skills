@@ -19,15 +19,14 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright 1.51 or later and its Chromium (it stops on an older one: install as below). Check both at once, from the helper's folder so that the repo's own
-copy doesn't hide a missing one:
-`(cd <skill>/scripts && node -e "require('playwright').chromium.launch().then((b) => b.close())")`.
+Playwright 1.51 or later and its Chromium. Check both with `node <skill>/scripts/capture.cjs check`.
 Node finds a global install only through `NODE_PATH`, so if that fails, put
 `NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front of `node` and try again; if that works, run the
 helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules` as an absolute path; never add it to the repo. If the
+browser). Copy the helper into `<ws>/.tools/` and run that copy for everything below, without `NODE_PATH`: from its own
+folder, Node would still load an older Playwright that the project has. Never add Playwright to the repo. If the
 install fails there is no capture and no compose: have the reader compare screenshots the user
 supplies by eye, and mark every other section visually unverified.
 
@@ -58,7 +57,9 @@ same names.
 context are payload. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
 `SPEC.md` are the frames you were given and, with a token, that the file's `last_touched_at`
-hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
+hasn't moved. Redo both if either differs, or if `SPEC.md` doesn't record them. First move any old PNGs and `SPEC.md`
+in `<ws>` to `<ws>/old/`, because a redo that gets only one of them must not leave it next to an old one. Leave the caller's
+own copies alone, and write the new pair to `<ws>`. If only the revision can't be checked (no token), reuse both and report their freshness as unverified. A planning session can run this
 step ahead of an unattended one, which may have no token.
 
 If they don't exist yet, parse fileKey and node ids from the URL, and call the Figma MCP as its
@@ -78,8 +79,8 @@ Then make the pair:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
   `X-Figma-Token: $FIGMA_API_TOKEN`, then `curl -o` each returned URL. The token comes from
   the environment or the repo's `.env`. Read only that variable and never print it.
-- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot` with `maxDimension` set
-  to the node's native long edge. Don't use the asset URLs from `get_design_context`: they are
+- **No token, or 403 "File not exportable".** Use the Figma MCP `get_screenshot`, at the node's native
+  size if the tool has an argument for it. Don't use the asset URLs from `get_design_context`: they are
   the icons and photos inside the frame. If you get only an inline image, or one smaller than the
   frame, the reader fetches that frame itself. Diff and tiles are then skipped for that frame; say so in the report.
 - **SPEC.md.** Use the Figma MCP the same way, plus `get_variable_defs`. Write one row per
@@ -110,6 +111,11 @@ Then make the pair:
 - On a password-protected store a preview lands on the password page, and the script can't sign in:
   use supplied screenshots.
 
+**Without subagents**, nobody reads the frames, design context or shots: they'd fill the main session.
+Export the PNGs with a token, and reuse an existing `SPEC.md` only if it passes the check above. Compose, and if
+there is a `SPEC.md`, run the numbers pass with a script that prints only the mismatches. Report whatever was
+skipped, and list every hot band the numbers don't explain.
+
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
 never block.
 
@@ -123,10 +129,6 @@ never block.
   **visually unverified**. So is one whose capture is still invalid after two retries: move on.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
   sections visually unverified. With no Figma reference, mark them all unverified and return.
-- Without subagents, nobody reads the frames, design context or shots: they'd fill the main session.
-  Export the PNGs with a token and reuse a `SPEC.md` that already exists. Compose, and run the numbers
-  pass with a script that prints only the mismatches. Report the visual read as skipped, and list
-  every hot band the numbers don't explain.
 
 ## The loop — round N (N ≤ 5)
 
