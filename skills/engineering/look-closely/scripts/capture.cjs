@@ -90,10 +90,16 @@ function measure(root) {
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
   const hex = (c) => c.replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, ...n) => '#' + n.slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
   const out = [];
+  const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
+    const clips = cs.display !== 'contents' && ((r.height < 1 && cs.overflowY !== 'visible') || (r.width < 1 && cs.overflowX !== 'visible'));
+    if (clips || (shut.has(el.parentElement) && cs.position !== 'fixed')) {
+      shut.add(el);
+      continue;
+    }
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
