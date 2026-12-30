@@ -188,10 +188,22 @@ async function shoot(o) {
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
+      const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
+      // Moves the page, so it runs before the pointer does: any later and a hover is lost, or lands on a neighbour.
+      const prepare = async (scroll) => {
+        if (!(await target.count())) return false;
+        await target.evaluate(forcePaint);
+        if (scroll && o.selector) await target.scrollIntoViewIfNeeded();
+        return true;
+      };
+      const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
-      if (o.click || o.hover) await page.waitForTimeout(800);
+      if (o.click || o.hover) {
+        await page.waitForTimeout(800);
+        await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
+      }
       const shot = { width, status: res && res.status(), warnings: [] };
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
@@ -199,11 +211,8 @@ async function shoot(o) {
       if (/\/password\/?$/.test(new URL(page.url()).pathname)) shot.warnings.push('landed on the store password page, not the page you asked for');
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
-      const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
       else {
-        if (o.selector) await target.scrollIntoViewIfNeeded();
-        await target.evaluate(forcePaint);
         await page.waitForTimeout(o.selector ? 1500 : 1000);
         // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
