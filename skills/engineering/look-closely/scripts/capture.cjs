@@ -383,10 +383,13 @@ async function shoot(o) {
             const overY = cs.overflowY !== 'visible' && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
             if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
           }
-          return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height, cut };
+          const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
+          const off = x + r.width <= 0 || y + r.height <= 0 || x >= page.scrollWidth || y >= page.scrollHeight;
+          return { x, y, width: r.width, height: r.height, cut, off };
         }));
         if (clip?.cut) shot.warnings.push(`part of the element is clipped or scrolled out of view by ${clip.cut}: the PNG shows whatever is on the page there instead. Point --selector at that box, or at something that fits in it`);
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
+        else if (clip?.off) shot.warnings.push(`element sits off the page at x ${Math.round(clip.x)}, y ${Math.round(clip.y)} (a closed drawer or off-canvas menu?): measured, but there is nothing to shoot`);
         else {
           const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height } }) });
           const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
