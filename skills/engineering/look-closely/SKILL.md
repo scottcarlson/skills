@@ -96,7 +96,8 @@ Then make the pair:
   Take copy from design context, not layer names, which go stale. At the top, record the file
   key, each frame's node id and width, and the file's `last_touched_at`. That comes from
   `GET /v1/files/<key>/meta` (same header; the full file endpoint returns 403 on export-locked
-  files); write `unknown` without a token. Hi-fi frames get moved and edited, and a later run
+  files); write `unknown` without a token. Read it *before* exporting anything: if someone
+  edits the file meanwhile, the next run then redoes the pair instead of trusting it. Hi-fi frames get moved and edited, and a later run
   checks this before reusing the pair.
 
 **The server.** Find it; don't assume it. See [Servers](#servers).
