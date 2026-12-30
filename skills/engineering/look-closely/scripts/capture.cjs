@@ -87,7 +87,8 @@ async function resolveOrigin(url) {
   return { url: proxied, close: () => server.close() };
 }
 
-// Runs in the page: visible elements under root, with the values a design spec states.
+// Runs in the page: visible elements under root, with the values a design spec states, and the fonts they
+// name that aren't what the browser painted.
 function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
@@ -101,6 +102,20 @@ function measure(root) {
       .replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.e+-]+))?\)/g, (_, r, g, b, a) =>
         '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
   const clear = (c) => /^rgba\(.*, 0\)$|\/ 0\)$/.test(c); // alpha 0, however it's written. Not rgb(0, 0, 0): that's black
+  const fonts = new Set();
+  const x = document.createElement('canvas').getContext('2d');
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
+  // Notes a font the JSON is about to name but the browser can't paint, so the text shows a fallback.
+  const checkFont = (cs) => {
+    const bare = (f) => f.replace(/"/g, '').toLowerCase();
+    const first = cs.fontFamily.split(',')[0];
+    if (generic.test(first)) return;
+    const faces = [...document.fonts].filter((f) => bare(f.family) === bare(first));
+    const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
+    // Not installed: naming it changes nothing in front of either generic font.
+    const absent = !faces.some((f) => f.status === 'loaded') && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g));
+    if (absent || faces.some((f) => f.status === 'error')) fonts.add(first.replace(/"/g, ''));
+  };
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {
@@ -132,6 +147,7 @@ function measure(root) {
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
     };
     if (ownText || field) {
+      if (ownText) checkFont(cs);
       m.text = ownText.slice(0, 40);
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
@@ -156,29 +172,7 @@ function measure(root) {
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m);
   }
-  return out;
-}
-
-// Runs in the page: fonts the CSS names first but the browser can't paint, so the text shows a fallback.
-function unpainted(root) {
-  const x = document.createElement('canvas').getContext('2d');
-  const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
-  const bare = (f) => f.replace(/"/g, '');
-  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
-  const faces = [...document.fonts];
-  const loaded = new Set(faces.filter((f) => f.status === 'loaded').map((f) => bare(f.family)));
-  const out = new Set(faces.filter((f) => f.status === 'error').map((f) => bare(f.family)));
-  for (const el of [root, ...root.querySelectorAll('*')]) {
-    // A field's text is its value or placeholder, and measure() names a font for it too.
-    const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
-    const text = field ? el.selectedOptions?.[0]?.text || el.value || el.placeholder : [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-    // Not a <style>, a hidden input or a display:none twin: its font may never have been asked for, and that's no failure.
-    if (!text || !el.checkVisibility({ visibilityProperty: true })) continue;
-    const first = getComputedStyle(el).fontFamily.split(',')[0];
-    // Not installed: naming it changes nothing in front of either generic font.
-    if (!generic.test(first) && !loaded.has(bare(first)) && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g))) out.add(bare(first));
-  }
-  return [...out];
+  return { rows: out, fonts: [...fonts] };
 }
 
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
@@ -350,7 +344,7 @@ async function shoot(o) {
         // The CSS above stops CSS animations; finish script-driven ones, or cancel them if endless.
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
-        const rows = await target.evaluate(measure);
+        const { rows, fonts } = await target.evaluate(measure);
         if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         // The target's own box always measures, so an empty one never shows up as zero rows.
@@ -365,7 +359,6 @@ async function shoot(o) {
         if (shadowed.length) shot.warnings.push(`content inside a shadow root is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
         if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
-        const fonts = await target.evaluate(unpainted);
         if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
