@@ -97,6 +97,8 @@ function measure(root) {
     if (cs.boxShadow !== 'none') m.shadow = cs.boxShadow;
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
+    const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
+    if (margin.some(Boolean)) m.margin = margin.join(' ');
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
     out.push(m);
   }
