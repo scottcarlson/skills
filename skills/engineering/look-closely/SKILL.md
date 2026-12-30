@@ -121,7 +121,10 @@ never block.
   **visually unverified**. So is one whose capture is still invalid after two retries: move on.
 - With no server and no preview URL, compare any screenshots the caller supplied and mark the other
   sections visually unverified. With no Figma reference, mark them all unverified and return.
-- Without subagents, run the eyes and numbers passes yourself and say so.
+- Without subagents, nobody reads the frames, design context or shots: they'd fill the main session.
+  Export the PNGs with a token and reuse a `SPEC.md` that already exists. Compose, and run the numbers
+  pass with a script that prints only the mismatches. Report the visual read as skipped, and list
+  every hot band the numbers don't explain.
 
 ## The loop — round N (N ≤ 5)
 
