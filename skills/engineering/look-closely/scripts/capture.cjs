@@ -304,9 +304,9 @@ async function missingImages(root) {
 
 async function shoot(o) {
   const [url] = o._;
-  if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
+  if (!url || !o.out || !o.widths) throw new Error('shoot needs <url>, --out <dir> and --widths <px>[,<px>]');
   fs.mkdirSync(o.out, { recursive: true });
-  const widths = String(o.widths ?? '1440,393').split(',').map((w) => positive(w, 'widths'));
+  const widths = o.widths.split(',').map((w) => positive(w, 'widths'));
   const height = positive(o.height ?? 900, 'height');
   const scale = positive(o.scale ?? 1, 'scale', false);
   const name = o.name || 'capture';
