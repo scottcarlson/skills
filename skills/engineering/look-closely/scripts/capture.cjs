@@ -703,14 +703,16 @@ async function compose(o) {
   const tile = positive(o.tile ?? 800, 'tile');
   const dir = path.dirname(path.resolve(prefix));
   fs.mkdirSync(dir, { recursive: true });
+  const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+  const [figmaUri, renderUri] = [figma, render].map(uri); // before the cleanup: a wrong path mustn't cost the last run's files
   // A shorter recapture makes fewer tiles: drop the last run's so none are left over.
   const stale = (f) => f.startsWith(path.basename(prefix)) && /^-(diff|tile-\d+)\.png$/.test(f.slice(path.basename(prefix).length));
+  for (const f of [figma, render]) if (path.dirname(path.resolve(f)) === dir && stale(path.basename(f))) throw new Error(`${f} has the name of a file this run writes: rename it, or use another <out-prefix>`);
   for (const f of fs.readdirSync(dir).filter(stale)) fs.rmSync(path.join(dir, f));
-  const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   try {
     const page = await browser.newPage();
-    await page.setContent(`<body style="margin:0"><img id=a src="${uri(figma)}"><img id=b src="${uri(render)}"></body>`);
+    await page.setContent(`<body style="margin:0"><img id=a src="${figmaUri}"><img id=b src="${renderUri}"></body>`);
     const result = await page.evaluate(async (T) => {
       const [a, b] = [document.getElementById('a'), document.getElementById('b')];
       await Promise.all([a, b].map((i) => i.decode()));
