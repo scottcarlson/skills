@@ -67,6 +67,8 @@ async function resolveOrigin(url) {
 function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
+  // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
+  const hex = (c) => c.replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, ...n) => '#' + n.slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
   const out = [];
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
@@ -91,13 +93,13 @@ function measure(root) {
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
       if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = cs.color;
+      m.color = hex(cs.color);
       m.align = cs.textAlign;
     }
-    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = cs.backgroundColor;
-    if (bordered) m.border = new Set(borders).size === 1 ? borders[0] : borders.join(' | '); // top | right | bottom | left
+    if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)') m.bg = hex(cs.backgroundColor);
+    if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
     if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
-    if (cs.boxShadow !== 'none') m.shadow = cs.boxShadow;
+    if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
     const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
