@@ -96,7 +96,7 @@ Pick skills and agents from the prompts, then run once:
 ```
 
 **Not optional.** It verifies Matt Pocock's skills are installed, installs the subagents
-`jira-intake` dispatches to, adds the standing context policy to your `CLAUDE.md` (diff shown first),
+`jira-intake` and `look-closely` dispatch to, adds the standing context policy to your `CLAUDE.md` (diff shown first),
 and keeps ticket payloads out of git. Skip it and the pipeline dead-ends at its first handoff,
 mid-session, after you've spent the context.
 
