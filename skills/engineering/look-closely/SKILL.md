@@ -332,6 +332,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
 | Uniform offset of a few px | Figma export padding (shadow or bleed) | `widthDelta` ≠ 0, every band shifted equally |
+| Section background white in Figma only | the colour is on the page frame, and the export leaves out whatever is behind the section | export it again with `&contents_only=false`, which also brings in anything overlapping, such as a sticky header |
 | Phantom font-size or colour in a probe | hidden mobile/desktop twin element | the measurements list visible elements only; filter your own probes the same way |
 | Animation missing, or a desktop variant at a phone width | every capture asks for reduced motion and sends a desktop user agent | a `prefers-reduced-motion` rule or a user-agent check in the theme |
 | Wrong copy, prices, images | dev store data or placeholders | out of scope |
