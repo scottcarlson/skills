@@ -253,10 +253,11 @@ async function shoot(o) {
       const shot = { width, status: res && res.status(), warnings: [] };
       meta.shots.push(shot);
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
-      const locked = /\/password\/?$/.test(new URL(page.url()).pathname);
+      const [asked, landed] = [new URL(origin.url), new URL(page.url())];
+      const gate = (u) => /\/password\/?$/.test(u.pathname);
+      const locked = gate(landed) && !gate(asked); // asked for, it's the password template: a design like any other
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
-      const [asked, landed] = [new URL(origin.url), new URL(page.url())];
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
       if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
