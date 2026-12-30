@@ -42,8 +42,18 @@ The author keeps the ability to read each fix in isolation, take some and reject
 changed since they last looked. Rewriting their history to "help" removes all of that.
 
 Every Copilot comment on the original PR gets a reply — a fix link if acted on, a concrete reason if
-not. The author resolves threads when the follow-up merges; an unanswered thread leaves them guessing
-whether it was seen, ignored, or missed.
+not — and then its thread is resolved as Addressed, Won't Fix or Incorrect. An unanswered thread leaves
+the author guessing whether it was seen, ignored, or missed. An answered thread left open makes them
+close out a decision that's already made, and hides the threads that still need them. The reply goes
+first because a resolved thread with no reply buries the reason.
+
+Only Copilot's threads get resolved. A human reviewer's thread is theirs to close.
+
+**Threads are resolved when the follow-up PR opens, not when it merges.** If it's then closed without
+merging, those threads stay marked Addressed even though the fix never landed. That's an accepted
+trade-off: the skill has finished by then, so waiting for the merge would mean the threads never get
+resolved at all. A fix that couldn't be pushed, as with some forks, is different: there is nothing for
+the author to merge, so that thread stays open.
 
 The description is structured (critical / architectural / cleanup / peer-reviewed / context) because a
 flat list of fifteen fixes gets skimmed and merged, which defeats the point of reviewing. Each bullet
@@ -54,7 +64,8 @@ the sentence straight to the diff that made it.
 
 **Works in a git worktree, never the main checkout.** The fixes are real branch switches and commits, and the main checkout is usually where other Claude sessions or in-progress work live. A worktree under the sibling `ig.<repo>-worktrees/` folder (outside the repo, no leading dot, so test runners and `.gitignore`-style tool globs behave) keeps the two from colliding.
 
-**Confirms before opening the PR or replying.** Both are team-visible and it's someone else's branch.
+**Confirms before opening the PR, replying, or resolving threads.** All three are team-visible and it's
+someone else's branch.
 
 ## When not to use it
 
