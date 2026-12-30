@@ -104,7 +104,10 @@ node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame 
   recapture.
 - Hide pop-ups that aren't part of the design: consent, email capture, chat.
 - Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
-  or an error state. These are real pointer events.
+  or an error state. These are real pointer events. They act on the first visible match on the
+  page, so scope them to the section. For a modal, point `--selector` at the modal: fixed
+  elements outside the target are hidden. Shoot a state that exists at only one breakpoint
+  with that width alone; a missing trigger fails the whole run.
 
 **2. Compose** each pair:
 
