@@ -181,9 +181,10 @@ numbers.
 - **Major** means visible at arm's length: a missing or extra element, wrong colour or font
   family, broken layout, the wrong breakpoint mode (e.g. desktop nav where Figma shows a
   hamburger), or ≥8px off.
-- **Minor** means 2–7px of spacing or size, weight, line-height, tracking, radius, icon
-  size, or alignment.
-- **Trivial** means ≤1px or a font-rasterisation difference. Don't itemise these.
+- **Minor** means more than 1px but under 8px of spacing or size, or anything else past the numbers
+  pass's tolerances: weight, line-height, tracking, case, radius, border, shadow, opacity. Icon size
+  and alignment count too.
+- **Trivial** means within those tolerances, or a font-rasterisation difference. Don't itemise these.
 
 **5. Fix** every real major and minor delta in one batch.
 
