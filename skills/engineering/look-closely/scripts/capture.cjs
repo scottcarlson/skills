@@ -260,7 +260,7 @@ function measure(root) {
     }
     const m = {
       el: name,
-      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
+      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(px),
     };
     if (ownText || field) {
       let color = hex(hinted ? hint.color : cs.color);
