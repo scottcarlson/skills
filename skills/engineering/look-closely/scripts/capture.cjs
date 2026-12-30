@@ -220,6 +220,9 @@ async function shoot(o) {
       const locked = /\/password\/?$/.test(new URL(page.url()).pathname);
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
+      const [asked, landed] = [new URL(origin.url), new URL(page.url())];
+      const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
+      if (!locked && place(asked) !== place(landed)) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
@@ -254,10 +257,16 @@ async function shoot(o) {
       };
       const prepared = await prepare(true);
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
+      await page.evaluate(() => { window.__lookClosely = true; }); // gone if a click loads a new page
       for (const sel of o.click || []) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
       if (o.click || o.hover) {
         await page.waitForTimeout(800);
+        if (!(await page.evaluate(() => window.__lookClosely))) {
+          shot.warnings.push(`the click left the page for ${new URL(page.url()).pathname}: nothing captured or measured. Shoot that URL directly`);
+          await ctx.close();
+          continue;
+        }
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
