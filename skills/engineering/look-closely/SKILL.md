@@ -19,14 +19,15 @@ obvious deltas, so every changed render goes through three independent channels:
 A delta any one channel finds is real until it is triaged.
 
 **Helper:** `scripts/capture.cjs` beside this file. Its header documents the flags. It needs
-Playwright and its Chromium; check both at once with
-`node -e "require('playwright').chromium.launch().then((b) => b.close())"`. Node finds a
-global install only through `NODE_PATH`, so if that fails, put
-`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front and try again; if that works, run the
+Playwright and its Chromium; check both at once, from the helper's folder so that the repo's own
+copy doesn't hide a missing one:
+`(cd <skill>/scripts && node -e "require('playwright').chromium.launch().then((b) => b.close())")`.
+Node finds a global install only through `NODE_PATH`, so if that fails, put
+`NODE_PATH="${NODE_PATH:+$NODE_PATH:}$(npm root -g)"` in front of `node` and try again; if that works, run the
 helper the same way. If it still fails, install them in the workspace (below) with
 `npm i --prefix <ws>/.tools playwright`, then
 `<ws>/.tools/node_modules/.bin/playwright install chromium` (npm alone doesn't download the
-browser), and run with `NODE_PATH=<ws>/.tools/node_modules`; never add it to the repo. If the
+browser), and run with `NODE_PATH=<ws>/.tools/node_modules` as an absolute path; never add it to the repo. If the
 install fails there is no capture and no compose: have the reader compare screenshots the user
 supplies by eye, and mark every other section visually unverified.
 
