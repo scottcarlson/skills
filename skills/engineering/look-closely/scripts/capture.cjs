@@ -103,6 +103,7 @@ function addBoxes() {
     // The parent, or for an absolute or fixed element its containing block. That can be an ancestor with a transform or
     // containment (forcePaint adds some), positioned or not. null is the page or the viewport.
     container(el, up = (n) => n.parentElement) {
+      if (el.matches(':modal, :popover-open')) return null; // drawn over the page, so nothing around it clips it
       const { position } = getComputedStyle(el);
       let box = up(el);
       if (!/^(absolute|fixed)$/.test(position)) return box;
