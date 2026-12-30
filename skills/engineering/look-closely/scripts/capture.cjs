@@ -194,8 +194,8 @@ function measure(root) {
     const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const painted = paint(cs);
-    // A transparent flex/grid wrapper still carries the design's gap and padding.
-    const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
+    // A transparent wrapper still carries the design's gap, padding and margins, which can be negative.
+    const spaced = ['rowGap', 'columnGap', ...['Top', 'Right', 'Bottom', 'Left'].flatMap((s) => [`padding${s}`, `margin${s}`])].some((k) => px(cs[k])); // NaN for a `normal` gap
     const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
