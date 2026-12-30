@@ -201,7 +201,7 @@ numbers.
 
 **5. Fix** every real major and minor delta in one batch.
 
-- Make the smallest change, written the way the repo writes it (follow its AGENTS.md).
+- Make the smallest change, written the way the repo writes it (follow its CLAUDE.md or AGENTS.md).
 - You may hand mechanical CSS edits to an implementation-tier agent.
 - Before recapturing, prove the change is being served: the dev server's log shows the sync
   with no upload error, and the served HTML or CSS contains the new rule. You need both: a
