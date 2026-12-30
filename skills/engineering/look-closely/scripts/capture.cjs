@@ -138,11 +138,18 @@ function rails(root) {
 }
 
 // Runs in the page: a shot reaches past the viewport, where content-visibility:auto blocks skip
-// painting. Force the ones inside root (only `auto`: `hidden`/until-found must stay hidden). This
-// drops their paint clipping, but not root's own, so judge overflow from a --selector capture.
+// painting. Force them (only `auto`: `hidden`/until-found must stay hidden), but keep the containment
+// `auto` gave them, or an absolute badge leaves its card and clipped overflow shows.
 function forcePaint(root) {
-  for (const el of root.querySelectorAll('*'))
-    if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    const { contentVisibility, contain } = getComputedStyle(el);
+    if (contentVisibility !== 'auto') continue;
+    const tokens = contain.split(' ').filter((t) => t !== 'none');
+    // `strict` and `content` already include all three, and can't be combined with other tokens.
+    const kept = /^(strict|content)$/.test(contain) ? contain : [...new Set([...tokens, 'layout', 'style', 'paint'])].join(' ');
+    el.style.setProperty('contain', kept, 'important');
+    el.style.setProperty('content-visibility', 'visible', 'important');
+  }
 }
 
 // Runs in the page: the shot is taken with the page scrolled, so a sticky child would be caught at its stuck

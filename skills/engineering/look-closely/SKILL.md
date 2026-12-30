@@ -260,7 +260,7 @@ for the list. If your harness can't continue a subagent, give a second one the l
 
 | Looks like | Usually is | Tell |
 | --- | --- | --- |
-| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces those blocks to paint, so recapture once; still blank means real |
 | Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
 | Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
