@@ -607,7 +607,7 @@ async function shoot(o) {
     const stayed = (page) => page.evaluate(() => window.__lookClosely === true).catch(() => false); // false while a new page loads, too
     for (const width of widths) {
       // Fresh context per width: no stylesheet cache carried between captures. Touch below 768 so
-      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS below;
+      // hover/pointer media queries match a phone. (Scrollbar gutters are removed by the CSS in `capture`;
       // a gutter makes a 393 capture render at 383.)
       const mobile = width < 768;
       const ctx = await browser.newContext({
