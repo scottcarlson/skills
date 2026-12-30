@@ -49,6 +49,9 @@ user may be on a host that can't open it.
 <ws>/round-N/<section>-<w>{.png, .json, -diff.png, -tile-NN.png}   <ws>/round-N/DELTAS.md
 ```
 
+A state is a section of its own, named `<section>-<state>` (`cart-open`) in both its Figma PNG and
+`--name`. A second shot under the same name replaces the first.
+
 **Figma onto disk, once.** Delegate this whole step to a subagent, because frames and design
 context are bulk. If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
 where the caller says, reuse them as a pair. First check that the file key and node ids in
