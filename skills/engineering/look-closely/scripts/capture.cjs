@@ -120,6 +120,13 @@ function addBoxes() {
       const cs = getComputedStyle(box);
       return !flat.test(cs.display) && (cs[`overflow${axis}`] !== 'visible' || /paint|strict|content/.test(cs.contain));
     },
+    // Where a clipping box lets things through, as drawn: its client sizes are as written, before any transform.
+    inside(box) {
+      const r = box.getBoundingClientRect();
+      const [sx, sy] = [box.offsetWidth ? r.width / box.offsetWidth : 1, box.offsetHeight ? r.height / box.offsetHeight : 1]; // an <svg> has none
+      const [left, top] = [r.left + box.clientLeft * sx, r.top + box.clientTop * sy];
+      return { left, top, right: left + box.clientWidth * sx, bottom: top + box.clientHeight * sy };
+    },
   };
 }
 
@@ -237,12 +244,12 @@ function measure(root) {
     const r = contents ? textBox(el) : el.getBoundingClientRect();
     const [left, top, right, bottom] = windows.get(boxes.container(el)) ?? [-Infinity, -Infinity, Infinity, Infinity];
     const clips = (axis) => el !== document.body && boxes.clips(el, axis); // the page's own overflow belongs to the viewport
-    const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
+    const own = boxes.inside(el);
     const inner = [
-      clips('X') ? Math.max(left, x0) : left,
-      clips('Y') ? Math.max(top, y0) : top,
-      clips('X') ? Math.min(right, x0 + el.clientWidth) : right,
-      clips('Y') ? Math.min(bottom, y0 + el.clientHeight) : bottom,
+      clips('X') ? Math.max(left, own.left) : left,
+      clips('Y') ? Math.max(top, own.top) : top,
+      clips('X') ? Math.min(right, own.right) : right,
+      clips('Y') ? Math.min(bottom, own.bottom) : bottom,
     ];
     windows.set(el, inner);
     if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
@@ -615,10 +622,9 @@ async function shoot(o) {
           const boxes = window.__lookCloselyBoxes;
           const parent = (n) => { do n = up(n); while (n && n.nodeType !== 1); return n; }; // past a shadow root
           for (let p = boxes.container(t, parent); p && !cut && p !== document.body && p !== document.documentElement; p = boxes.container(p, parent)) {
-            const b = p.getBoundingClientRect();
-            const [x0, y0] = [b.left + p.clientLeft, b.top + p.clientTop];
-            const overX = boxes.clips(p, 'X') && (r.left < x0 - 1 || r.right > x0 + p.clientWidth + 1);
-            const overY = boxes.clips(p, 'Y') && (r.top < y0 - 1 || r.bottom > y0 + p.clientHeight + 1);
+            const b = boxes.inside(p);
+            const overX = boxes.clips(p, 'X') && (r.left < b.left - 1 || r.right > b.right + 1);
+            const overY = boxes.clips(p, 'Y') && (r.top < b.top - 1 || r.bottom > b.bottom + 1);
             if (overX || overY) cut = `${p.tagName.toLowerCase()}${p.id ? '#' + p.id : p.classList.length ? '.' + p.classList[0] : ''} (${p.clientWidth}x${p.clientHeight})`;
           }
           const [x, y, page] = [r.left + scrollX, r.top + scrollY, document.documentElement];
