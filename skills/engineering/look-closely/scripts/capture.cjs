@@ -149,12 +149,15 @@ async function shoot(o) {
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
-      await page.evaluate(async () => {
+      // Infinite scroll grows as we go, so stop after 60 steps (about 12s, 43,000px at the default height).
+      const endless = await page.evaluate(async () => {
         const step = innerHeight * 0.8;
-        for (let y = 0; y < document.body.scrollHeight; y += step) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
+        let left = 60;
+        for (let y = 0; y < document.body.scrollHeight && left; y += step, left--) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
         scrollTo(0, 0);
         await document.fonts.ready;
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
+        return !left;
       });
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
@@ -162,6 +165,7 @@ async function shoot(o) {
       if (o.click || o.hover) await page.waitForTimeout(800);
       const shot = { width, status: res && res.status(), warnings: [] };
       Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
+      if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
