@@ -107,13 +107,16 @@ If a capture is still invalid after two retries, mark its section unverified and
 **1. Capture** every section at every breakpoint:
 
 ```
-node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame widths> \
+node <skill>/scripts/capture.cjs shoot <url> --out <ws>/round-N --widths <frame widths> [--height <frame height>] \
   --selector '<section css>' --name <section> [--hide '<pop-up css>'] [--click/--hover '<css>']
 ```
 
 - **Check `shop`, `theme` and `warnings` on stdout before anything else.** The wrong store
   or theme, an HTTP error, or a 0px element makes the round invalid. Fix the cause and
   recapture.
+- The viewport is 900px tall unless you pass `--height`. A section sized by the viewport (a drawer, a
+  modal, a full-height hero) needs its frame's height, or it measures wrong with correct CSS. A run
+  takes one height, so shoot each width on its own.
 - Hide pop-ups that aren't part of the design: consent, email capture, chat.
 - Use `--click` or `--hover` when the frame shows a state, such as an open modal, a hover
   or an error state. Repeat `--click` for each step. These are real pointer events. They act on the first visible match on the
