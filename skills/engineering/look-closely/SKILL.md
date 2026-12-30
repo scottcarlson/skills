@@ -149,8 +149,8 @@ numbers.
 - Every hot band must map to a delta, a trivial difference or a named artifact. If a band is unexplained,
   send one targeted re-read of that tile before you move on.
 - Where eyes and numbers disagree, numbers win, unless the measurement is the artifact.
-  One example: an overlay with `pointer-events: none` paints a colour that computed styles
-  don't show.
+  Two examples: an overlay with `pointer-events: none` paints a colour that computed styles
+  don't show, and a font named in a `font failed to load` warning isn't the one on screen.
 - An eyes-only claim of "no difference here" is the least reliable output. The other
   channels override it.
 - When a capture contradicts what the user sees in a real browser, suspect the capture first.

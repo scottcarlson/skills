@@ -129,6 +129,24 @@ function measure(root) {
   return out;
 }
 
+// Runs in the page: fonts the CSS names first but the browser can't paint, so the text shows a fallback.
+function unpainted(root) {
+  const x = document.createElement('canvas').getContext('2d');
+  const width = (stack) => ((x.font = `72px ${stack}`), x.measureText('mmmmmmmmmmlli10W@').width);
+  const bare = (f) => f.replace(/"/g, '');
+  const generic = /^(serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|ui-[a-z-]+)$/; // a keyword, not a font
+  const faces = [...document.fonts];
+  const loaded = new Set(faces.filter((f) => f.status === 'loaded').map((f) => bare(f.family)));
+  const out = new Set(faces.filter((f) => f.status === 'error').map((f) => bare(f.family)));
+  for (const el of [root, ...root.querySelectorAll('*')]) {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const first = getComputedStyle(el).fontFamily.split(',')[0];
+    // Not installed: naming it changes nothing in front of either generic font.
+    if (!generic.test(first) && !loaded.has(bare(first)) && ['monospace', 'serif'].every((g) => width(`${first}, ${g}`) === width(g))) out.add(bare(first));
+  }
+  return [...out];
+}
+
 // Runs in the page: where each carousel sits, root included, whether it moves by scroll or by transform.
 function rails(root) {
   return [root, ...root.querySelectorAll('*')]
@@ -247,8 +265,8 @@ async function shoot(o) {
         const rows = await target.evaluate(measure);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
-        const fonts = await page.evaluate(() => [...new Set([...document.fonts].filter((f) => f.status === 'error').map((f) => f.family.replace(/"/g, '')))]);
-        if (fonts.length) shot.warnings.push(`web font failed to load: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
+        const fonts = await target.evaluate(unpainted);
+        if (fonts.length) shot.warnings.push(`font failed to load or isn't installed: ${fonts.join(', ')}. The JSON still names it, so trust the PNG for that text`);
         const before = await target.evaluate(rails);
         // Clip from the full page instead of an element screenshot: element screenshots scroll
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
