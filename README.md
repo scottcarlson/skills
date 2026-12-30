@@ -110,6 +110,8 @@ mid-session, after you've spent the context.
 | [`mattpocock/skills`](https://github.com/mattpocock/skills) | everything | `grill-for-refinement` breaks; pipeline dead-ends at planning and implementation |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for `spring-cleaning` | those two can't run; `spring-cleaning` leaves JIRA refs unchecked |
 | Figma MCP | `jira-intake`, `pr-description`, `look-closely` | design context skipped; the first two still work, `look-closely` needs PNGs exported with a Figma token or by hand, and skips its spec-value check |
+| `FIGMA_API_TOKEN` (optional) | `look-closely` | reference PNGs come from the Figma MCP, or by hand |
+| Shopify CLI | `look-closely` | can't start a dev server; a running one or a theme preview URL still works |
 | Playwright (Node, `require`-able) | `look-closely` | no captures, diffs or tiles; it can only read screenshots you supply by eye |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `good-night-have-fun`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | those can't run |
 | Codex | `pr-review`; `codebase-review`; fallback auditor in `spring-cleaning` | `pr-review` loses its peer-review step; `codebase-review` won't start (its change review needs Codex) |

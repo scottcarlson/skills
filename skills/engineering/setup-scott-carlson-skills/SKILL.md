@@ -47,6 +47,8 @@ Required, and what needs each one:
 | --- | --- | --- |
 | Atlassian (Rovo) MCP | `jira-intake`, `grill-for-refinement`; optional for the PR skills and `spring-cleaning` | Is `getJiraIssue` among your tools? |
 | Figma MCP | `jira-intake` design context; `pr-description` screenshots; `look-closely` reference frames and spec values | Is `get_design_context` among your tools? |
+| `FIGMA_API_TOKEN` (optional) | `look-closely` reference PNGs; without it they come from the Figma MCP | Is it set in the environment or the repo's `.env`? Never print it |
+| Shopify CLI | `look-closely`, to start a dev server | `command -v shopify` |
 | Playwright for Node, with its Chromium | `look-closely` captures and diffs | `(cd / && node -e "require('playwright').chromium.launch().then((b) => b.close())")`. Run it from `/`, so a repo's own copy doesn't hide a missing global one |
 | `gh` CLI, authenticated | `where-am-i`, `pre-implement`, `pr-description`, `pr-review`, `codebase-review`, `spring-cleaning` | `gh auth status` |
 | Codex | `pr-review`'s peer-review step; `codebase-review`'s change review (required); tie-breaker in `jira-intake`'s planning protocol; `spring-cleaning`'s auditor when Gemini isn't connected | Is a Codex integration available? |
@@ -89,6 +91,8 @@ skills stop working and which degrade:
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
   Both still work. `look-closely` needs PNGs exported with a Figma token or by hand, and loses its
   spec-value check.
+- **No Shopify CLI** → `look-closely` can't start a dev server; a running one or a theme preview URL
+  still works.
 - **No Playwright** → `look-closely` can't capture or diff; it can only read screenshots you supply
   by eye.
 - **No `gh`** → the two PR skills, `codebase-review`, and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
