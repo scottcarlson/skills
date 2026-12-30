@@ -45,10 +45,9 @@ readers were deep in details. It also sees last round's list only *after* writin
 so it isn't anchored on it.
 
 The reader is also the expensive channel. Four sections at three widths for five rounds would
-be 60 reads, so one reader covers every width of a section, and from round 2 a clean
-section whose captures are byte-identical to last round's gets none. Any changed pixel sends a
-reader, so a fix that breaks a neighbour is still seen. A page with moving content never matches,
-which costs a read but hides nothing.
+be 60 reads, so one reader takes every width of a section, and a section that hasn't changed isn't read
+again. "Hasn't changed" is deliberately strict: a fix that breaks a neighbour is still seen, and a page
+with moving content never passes, which costs a read but hides nothing.
 
 ## Why the helper script
 
