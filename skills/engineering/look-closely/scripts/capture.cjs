@@ -109,6 +109,14 @@ function rails(root) {
     .join();
 }
 
+// Runs in the page: a shot reaches past the viewport, where content-visibility:auto blocks skip
+// painting. Force the ones inside root (only `auto`: `hidden`/until-found must stay hidden). This
+// drops their paint clipping, but not root's own, so judge overflow from a --selector capture.
+function forcePaint(root) {
+  for (const el of root.querySelectorAll('*'))
+    if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
+}
+
 async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
@@ -141,17 +149,13 @@ async function shoot(o) {
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{visibility:hidden!important}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
-      await page.evaluate(async (fullPage) => {
+      await page.evaluate(async () => {
         const step = innerHeight * 0.8;
         for (let y = 0; y < document.body.scrollHeight; y += step) (scrollTo(0, y), await new Promise((r) => setTimeout(r, 200)));
-        // A full-page shot is taken from the top, where off-screen content-visibility:auto blocks
-        // skip painting again: force those (only those; `hidden`/until-found must stay hidden).
-        // This also drops their paint clipping, so overflow is judged from --selector captures.
-        if (fullPage) for (const el of document.querySelectorAll('*')) if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
         scrollTo(0, 0);
         await document.fonts.ready;
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => ((i.onload = i.onerror = r), setTimeout(r, 5000)))));
-      }, !o.selector);
+      });
       // States: real pointer events, in order (a synthetic element.click() under-reports effects).
       for (const sel of String(o.click || '').split(',').filter(Boolean)) await page.locator(sel).filter({ visible: true }).first().click();
       if (o.hover) await page.locator(o.hover).filter({ visible: true }).first().hover();
@@ -165,6 +169,7 @@ async function shoot(o) {
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
       else {
         if (o.selector) await target.scrollIntoViewIfNeeded();
+        await target.evaluate(forcePaint);
         await page.waitForTimeout(o.selector ? 1500 : 1000);
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const rows = await target.evaluate(measure);
