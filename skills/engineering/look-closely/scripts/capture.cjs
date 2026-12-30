@@ -248,6 +248,8 @@ async function shoot(o) {
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
         'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
+      // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
+      if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
       // Scroll the page through so lazy images and content-visibility:auto sections paint.
       // Infinite scroll grows as we go, so stop after 60 steps (about 12s, 43,000px at the default height).
