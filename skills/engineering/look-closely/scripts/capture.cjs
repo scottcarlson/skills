@@ -318,6 +318,16 @@ async function shoot(o) {
   const meta = { url, widths, scale, shots: [] };
   try {
     const capture = async (page, shot, width) => {
+      // What the page fetches (recommendations on scroll, a cart drawer on click) isn't there until it arrives. Not
+      // other origins, or the pixels Shopify runs in iframes: analytics and chat widgets never go quiet.
+      const [pending, late] = [new Set(), new Set()];
+      page.on('request', (r) => /^(fetch|xhr)$/.test(r.resourceType()) && r.frame() === page.mainFrame() && pending.add(r));
+      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => (pending.delete(r), late.delete(r)));
+      const quiet = async (seconds) => {
+        const own = () => [...pending].filter((r) => new URL(r.url()).origin === new URL(page.url()).origin);
+        for (let i = 0; i < seconds * 4 && own().length && (await stayed(page)); i++) await page.waitForTimeout(250);
+        for (const r of own()) (pending.delete(r), late.add(r)); // or the next wait repeats this one for a long poll
+      };
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
       shot.status = res && res.status();
       await page.evaluate(() => { window.__lookClosely = true; }); // gone if the page reloads, or a click loads a new one
@@ -357,6 +367,7 @@ async function shoot(o) {
         await Promise.all([...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => (i.addEventListener('load', r), i.addEventListener('error', r), setTimeout(r, 5000)))));
         return !left;
       });
+      await quiet(5);
       const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
       // Moves the page, so it runs before the pointer does: any later and a hover is lost, or lands on a neighbour.
       const prepare = async (scroll) => {
@@ -374,12 +385,6 @@ async function shoot(o) {
         shot.warnings.push('--hide matched an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
         return;
       }
-      // What a step fetches (a cart drawer, a variant's section) isn't on the page until it arrives. Not other
-      // origins: analytics and chat widgets never go quiet.
-      const pending = new Set();
-      const own = (r) => /^(fetch|xhr)$/.test(r.resourceType()) && new URL(r.url()).origin === new URL(page.url()).origin;
-      page.on('request', (r) => own(r) && pending.add(r));
-      for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => pending.delete(r));
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed(page))) break;
@@ -388,11 +393,11 @@ async function shoot(o) {
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
         if (await stayed(page)) await page.waitForTimeout(800);
-        for (let i = 0; i < 40 && pending.size; i++) await page.waitForTimeout(250);
-        if (pending.size) shot.warnings.push(`still loading 10s after the last step: ${[...pending].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
+        await quiet(10);
         if (!(await stayed(page))) return;
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
+      if (late.size) shot.warnings.push(`still loading: ${[...late].slice(0, 3).map((r) => new URL(r.url()).pathname).join(', ')}. The shot may show a placeholder`);
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
       const file = path.join(o.out, `${name}-${width}.png`);
       let missing;
