@@ -496,10 +496,20 @@ async function shoot(o) {
         shot.warnings.push('--hide covers an open modal <dialog>, which blocks clicks on the page behind it even when hidden. Take it out of --hide and close it with a --click step first: nothing captured or measured');
         return;
       }
+      // A locator that's still waiting when another page loads finds its match there, and clicks it. An element can't leave its page.
+      const perform = async (act, sel) => {
+        for (const until = Date.now() + 30000; await stayed(page); ) {
+          const el = await page.locator(sel).filter({ visible: true }).first().elementHandle({ timeout: Math.max(1000, until - Date.now()) });
+          if (!(await el.evaluate(() => window.__lookClosely === true))) return;
+          // The page may redraw or hide this one while we wait, so look it up again. A trial doesn't click: nothing is clicked twice.
+          const ready = await el[act]({ trial: true, timeout: 5000 }).then(() => true, (e) => { if (Date.now() > until) throw e; });
+          if (ready) return el[act]();
+        }
+      };
       for (const [act, sel] of steps) {
         // Once a click has left the page, the next step would act on the wrong page, or time out looking for its target.
         if (!(await stayed(page))) break;
-        await page.locator(sel).filter({ visible: true }).first()[act]().catch(async (e) => { if (await stayed(page)) throw e; });
+        await perform(act, sel).catch(async (e) => { if (await stayed(page)) throw e; });
       }
       if (steps.length) {
         if (!o.hover) await page.mouse.move(-1, -1); // or whatever was clicked is shot in its hover style
