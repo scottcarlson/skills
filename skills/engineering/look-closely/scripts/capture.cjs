@@ -116,10 +116,17 @@ function measure(root) {
     // Letters and digits as painted: an arrow or a star comes from a fallback in the design too.
     const cased = { uppercase: 'toUpperCase', lowercase: 'toLowerCase' }[cs.textTransform];
     const chars = [...new Set(cased ? text[cased]() : text)].filter((c) => /[\p{L}\p{N}]/u.test(c)).join('');
+    const slant = (style) => (style.startsWith('normal') ? '' : ' italic');
+    const fits = (f) => {
+      const [min, max = min] = f.weight.split(' ').map((w) => ({ normal: 400, bold: 700 })[w] ?? +w); // a range, for a variable font
+      return min <= cs.fontWeight && cs.fontWeight <= max && slant(f.style) === slant(cs.fontStyle);
+    };
     const width = (behind) => ((x.font = `${cs.fontStyle} ${cs.fontWeight} 72px ${first}, ${behind}`), x.measureText(chars).width);
     if (faces.length && !loaded.length) fonts.add(`${name} (failed to load)`);
     // If it paints every character, the font behind it makes no difference to the width.
     else if (width('monospace') !== width('serif')) fonts.add(loaded.length ? `${name} (didn't paint "${text.slice(0, 20)}")` : `${name} (not installed)`);
+    // CSS can ask for 500 with only 400 loaded: the browser paints 400, or fakes a bold or an italic.
+    else if (loaded.length && !loaded.some(fits)) fonts.add(`${name} ${cs.fontWeight}${slant(cs.fontStyle)} (loaded: ${loaded.map((f) => f.weight + slant(f.style)).join(', ')})`);
   };
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
