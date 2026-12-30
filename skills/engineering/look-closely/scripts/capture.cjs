@@ -76,7 +76,9 @@ function measure(root) {
     const ownText = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const boxed = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || parseFloat(cs.borderTopWidth) > 0 || cs.boxShadow !== 'none';
-    if (!ownText && !media && !boxed && el !== root) continue;
+    // A transparent flex/grid wrapper still carries the design's gap and padding.
+    const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
+    if (!ownText && !media && !boxed && !spaced && el !== root) continue;
     const m = {
       el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
       box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
