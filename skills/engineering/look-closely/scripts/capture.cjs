@@ -214,6 +214,18 @@ async function shoot(o) {
       });
       const page = await ctx.newPage();
       const res = await page.goto(origin.url, { waitUntil: 'load', timeout: 60000 });
+      const shot = { width, status: res && res.status(), warnings: [] };
+      meta.shots.push(shot);
+      Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
+      const locked = /\/password\/?$/.test(new URL(page.url()).pathname);
+      if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
+      if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
+      if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
+      // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
+      if (locked || (shot.status >= 400 && shot.status !== 404)) {
+        await ctx.close();
+        continue;
+      }
       // Applied to the pop-up and all its children: a child can undo an inherited value, then paint or take the click.
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
@@ -248,12 +260,7 @@ async function shoot(o) {
         await page.waitForTimeout(800);
         await prepare(!prepared && !o.hover); // for what the state revealed, such as a modal
       }
-      const shot = { width, status: res && res.status(), warnings: [] };
-      Object.assign(shot, await page.evaluate(() => ({ shop: window.Shopify?.shop, theme: window.Shopify?.theme && `${Shopify.theme.name} (${Shopify.theme.id})` })));
       if (endless) shot.warnings.push('stopped scrolling after 60 steps (infinite scroll or a very long page): anything lower may be unpainted');
-      if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
-      if (/\/password\/?$/.test(new URL(page.url()).pathname)) shot.warnings.push('landed on the store password page, not the page you asked for');
-      if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
       if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
       else if (!(await page.evaluate(fontsReady))) shot.warnings.push('web fonts still loading after 10s: nothing captured or measured');
@@ -287,7 +294,6 @@ async function shoot(o) {
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
-      meta.shots.push(shot);
       await ctx.close();
     }
   } finally {
