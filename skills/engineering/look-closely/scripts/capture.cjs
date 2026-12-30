@@ -244,6 +244,7 @@ async function shoot(o) {
   const height = positive(o.height ?? 900, 'height');
   const scale = positive(o.scale ?? 1, 'scale', false);
   const name = o.name || 'capture';
+  if (/[\\/]/.test(name)) throw new Error(`--name is a file name, not a path: ${name}`); // or the cleanup below deletes outside --out
   // A retry into the same dir must never report the last run's files as this run's.
   for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
   const origin = await resolveOrigin(url);
