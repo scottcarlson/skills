@@ -279,7 +279,8 @@ async function fontsReady() {
   return Promise.race([document.fonts.ready.then(() => true), new Promise((r) => setTimeout(r, 10000, false))]);
 }
 
-// Runs in the page: waits up to 5s for each image under root, and returns the ones that never painted.
+// Runs in the page: waits up to 5s for each image under root, CSS backgrounds and masks included, and returns the
+// ones that never painted.
 async function missingImages(root) {
   const seen = (i) => i.checkVisibility({ visibilityProperty: true }) && // not opacity: themes fade images in on load
     (i.currentSrc || i.src);
@@ -290,7 +291,15 @@ async function missingImages(root) {
     setTimeout(r, 5000);
     i.loading = 'eager';
   })));
-  return imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => (i.currentSrc || i.src).split('/').pop().split('?')[0].slice(0, 60));
+  const styles = [root, ...root.querySelectorAll('*')].filter((e) => e.checkVisibility({ visibilityProperty: true })).map((e) => getComputedStyle(e));
+  // data: can't fail to arrive, and # points at an SVG mask in the page.
+  const urls = new Set(styles.flatMap((cs) => [...`${cs.backgroundImage} ${cs.maskImage}`.matchAll(/url\("((?!data:)[^"#]+)"\)/g)].map((m) => m[1])));
+  const lost = await Promise.all([...urls].map((src) => new Promise((r) => {
+    Object.assign(new Image(), { onload: () => r(), onerror: () => r(src), src });
+    setTimeout(r, 5000, src);
+  })));
+  return [...imgs.filter((i) => !i.complete || !i.naturalWidth).map((i) => i.currentSrc || i.src), ...lost.filter(Boolean)]
+    .map((u) => u.split('/').pop().split('?')[0].slice(0, 60));
 }
 
 async function shoot(o) {
