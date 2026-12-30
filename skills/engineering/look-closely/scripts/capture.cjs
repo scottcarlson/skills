@@ -413,11 +413,11 @@ async function shoot(o) {
           const r = e.getBoundingClientRect();
           return r.width >= 1 && r.height >= 1 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
         }));
-        // querySelectorAll stops at a shadow root, so a web component's content is painted but never measured.
+        // querySelectorAll stops at a shadow root, so a web component's content is painted but never measured. Nor is an iframe's (reviews, video).
         const shadowed = await target.evaluate((t) => [...new Set([t, ...t.querySelectorAll('*')]
-          .filter((e) => e.shadowRoot?.childElementCount && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+          .filter((e) => (e.shadowRoot?.childElementCount || (e.tagName === 'IFRAME' && e.clientWidth > 1 && e.clientHeight > 1)) && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
           .map((e) => e.tagName.toLowerCase()))]);
-        if (shadowed.length) shot.warnings.push(`content inside a shadow root is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
+        if (shadowed.length) shot.warnings.push(`content inside a shadow root or iframe is in the PNG but not in the JSON: ${shadowed.slice(0, 5).join(', ')}. Numbers can't check it, so the reader's word stands there`);
         if (hollow) shot.warnings.push('nothing inside the target is visible (hidden, transparent or 0px): a reveal that never ran? The PNG shows an empty box');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         if (fonts.length) shot.warnings.push(`font not painted as the JSON names it: ${fonts.slice(0, 5).join(', ')}. Trust the PNG for that text`);
