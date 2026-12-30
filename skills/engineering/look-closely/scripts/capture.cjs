@@ -129,16 +129,25 @@ function measure(root) {
     else if (loaded.length && !loaded.some(fits)) fonts.add(`${name} ${cs.fontWeight}${slant(cs.fontStyle)} (loaded: ${loaded.map((f) => f.weight + slant(f.style)).join(', ')})`);
   };
   const out = [];
-  const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
+  // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
+  // accordion, or a carousel's far cards, keeps its size but can't be seen.
+  const windows = new Map();
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
     const r = el.getBoundingClientRect();
-    const clips = cs.display !== 'contents' && ((r.height < 1 && cs.overflowY !== 'visible') || (r.width < 1 && cs.overflowX !== 'visible'));
-    if (clips || (shut.has(el.parentElement) && cs.position !== 'fixed')) {
-      shut.add(el);
-      continue;
-    }
+    // offsetParent is the containing block, which is what clips an absolute or a fixed box; null is the viewport.
+    const [left, top, right, bottom] = windows.get(/^(absolute|fixed)$/.test(cs.position) ? el.offsetParent : el.parentElement) ?? [-Infinity, -Infinity, Infinity, Infinity];
+    // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
+    const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
+    const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
+    windows.set(el, [
+      clips('X') ? Math.max(left, x0) : left,
+      clips('Y') ? Math.max(top, y0) : top,
+      clips('X') ? Math.min(right, x0 + el.clientWidth) : right,
+      clips('Y') ? Math.min(bottom, y0 + el.clientHeight) : bottom,
+    ]);
+    if (Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     // A field's text is its value or placeholder, not a child node.
