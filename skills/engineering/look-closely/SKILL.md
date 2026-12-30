@@ -242,8 +242,10 @@ for the list. If your harness can't continue a subagent, give a second one the l
 - The server serves the checkout at its `--path`. A host server on the main checkout never
   shows a worktree's edits.
 - To serve your own:
-  `shopify theme dev --store <store> [--store-password <pw>] --error-overlay=silent --path <dir> --port <free>`.
+  `shopify theme dev --store <store> --theme <id> [--store-password <pw>] --error-overlay=silent --path <dir> --port <free>`.
   Run it in the background. Wait for the preview line, then about 20s more for uploads.
+- Without `--theme`, the CLI serves your development theme, and creates one in the store if you have
+  none. Pass `--theme <id>`, and ask before starting without one.
 - Sessions share one development theme per CLI config, so a second server clobbers the
   first one's uploads. When other sessions may be running, serve a dedicated unpublished
   theme with `--theme <id>`. Ask before creating one.
