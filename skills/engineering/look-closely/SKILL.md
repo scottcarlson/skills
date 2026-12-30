@@ -143,8 +143,8 @@ numbers.
   (`cmp -s`). Unchanged hot bands aren't enough: a missing 20px icon at 1440 makes no band.
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
-  value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
-  hex colour, radius, or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  value. Tolerances: >1px on sizes, spacing, radius and border width; >0.2px on tracking; any
+  difference in font family or weight, colour, border style, shadow or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
   this pass and say so in the report.
 - Subagents return text. You write `round-N/DELTAS.md` with the union of both.
 
