@@ -332,13 +332,17 @@ async function shoot(o) {
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
         const clip = o.selector && (await target.evaluate((t) => {
+          // contains() stops at a shadow root, and the target can be inside one, or slotted into one.
+          const up = (n) => n.assignedSlot || n.parentNode || n.host;
+          const within = (a, b) => { for (let n = b; n; n = up(n)) if (n === a) return true; return false; };
           const hide = (root) => {
             for (const el of root.querySelectorAll('*')) {
-              if (el.contains(t) || t.contains(el)) continue;
+              if (within(t, el)) continue;
+              if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one, and so can the target
+              if (within(el, t)) continue;
               const pos = getComputedStyle(el).position;
               if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
               if (el.matches(':modal')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
-              if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one
             }
           };
           hide(document.body);
