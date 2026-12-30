@@ -87,8 +87,10 @@ skills stop working and which degrade:
 - **No Atlassian MCP** → `jira-intake` and `grill-for-refinement` cannot run at all; `spring-cleaning`
   leaves JIRA refs unchecked and files reminders as GitHub issues.
 - **No Figma MCP** → `jira-intake` skips design context; `pr-description` skips Figma screenshots.
-  Both still work. `look-closely` needs Figma PNGs exported by hand and loses its spec-value check.
-- **No Playwright** → `look-closely` can't capture; it can still compare screenshots you supply.
+  Both still work. `look-closely` needs PNGs exported with a Figma token or by hand, and loses its
+  spec-value check.
+- **No Playwright** → `look-closely` can't capture or diff; it can only read screenshots you supply
+  by eye.
 - **No `gh`** → the two PR skills, `codebase-review`, and `spring-cleaning` cannot run; `pre-implement` cannot read the issue; `where-am-i` cannot read the tracker.
 - **No Codex** → `codebase-review` won't start (its change review needs Codex); `pr-review` loses its peer-review step unless Gemini is connected. Say so and continue; don't silently skip it.
 - **No Gemini (`agy`)** → `codebase-review` cannot run; `pr-review` runs Codex alone; planning sessions and `grill-for-refinement` run single-planner; `spring-cleaning` uses Codex, or an Opus subagent without Codex. Optional for everything except `codebase-review`.

@@ -49,7 +49,8 @@ file's `last_touched_at` with the one in `SPEC.md`, and redo both if it moved. I
 check, reuse both and report their freshness as unverified. A planning session can run this
 step ahead of an unattended one, which may have no token. Otherwise parse fileKey and node ids from the URL,
 and call the Figma MCP as its own server instructions direct. Each frame's width, from
-`get_metadata`, is that breakpoint's capture width.
+`get_metadata`, is that breakpoint's capture width. With hand-exported PNGs and no Figma
+access, use each 1x PNG's pixel width instead.
 
 - **PNGs.** Export at 1x through REST:
   `GET https://api.figma.com/v1/images/<key>?ids=<ids>&scale=1&format=png` with header
@@ -129,7 +130,8 @@ node <skill>/scripts/capture.cjs compose <ws>/figma/<s>-<w>.png <ws>/round-N/<s>
 - **Numbers.** A cheap implementation-tier agent compares `SPEC.md` against each
   `<s>-<w>.json`. It returns one row per mismatch: element, property, Figma value, rendered
   value. Tolerances: >1px on sizes and spacing; any difference in font family or weight,
-  hex colour, radius, or case.
+  hex colour, radius, or case. With no `SPEC.md`, or for supplied screenshots (no JSON), skip
+  this pass and say so in the report.
 - Subagents return text. You write `round-N/DELTAS.md` with the union of both.
 
 **4. Triage** every delta as **real**, **artifact** (see the
