@@ -132,6 +132,7 @@ function measure(root) {
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
   const windows = new Map();
+  const thin = ([left, top, right, bottom]) => right - left <= 1 || bottom - top <= 1; // how screen-reader-only text is hidden
   for (const el of [root, ...root.querySelectorAll('*')]) {
     if (out.length >= 400) break;
     const cs = getComputedStyle(el);
@@ -141,19 +142,23 @@ function measure(root) {
     // An inline box or `contents` has nothing to clip with, and the page's own overflow belongs to the viewport.
     const clips = (axis) => cs[`overflow${axis}`] !== 'visible' && !/^(contents|inline)$/.test(cs.display) && el !== document.body;
     const [x0, y0] = [r.left + el.clientLeft, r.top + el.clientTop];
-    windows.set(el, [
+    const inner = [
       clips('X') ? Math.max(left, x0) : left,
       clips('Y') ? Math.max(top, y0) : top,
       clips('X') ? Math.min(right, x0 + el.clientWidth) : right,
       clips('Y') ? Math.min(bottom, y0 + el.clientHeight) : bottom,
-    ]);
-    if (Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
+    ];
+    windows.set(el, inner);
+    if (thin([left, top, right, bottom]) || Math.min(r.right, right) - Math.max(r.left, left) < 0.5 || Math.min(r.bottom, bottom) - Math.max(r.top, top) < 0.5) continue;
     // checkVisibility also covers a transparent parent and a closed <details>; a 1x1 box is screen-reader-only text.
     if (r.width < 1 || r.height < 1 || (r.width <= 1 && r.height <= 1) || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     // A field's text is its value or placeholder, not a child node.
     const field = /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/^(checkbox|radio|range|color|file|image)$/.test(el.type);
     const typed = field && (el.type === 'password' && el.value ? '•'.repeat(8) : el.value); // a password never reaches the JSON
-    const ownText = field ? el.selectedOptions?.[0]?.text || typed || el.placeholder || '' : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
+    // A floating label hides the placeholder and shows its own text instead.
+    const hint = field && !el.value && el.placeholder && getComputedStyle(el, '::placeholder');
+    const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
+    const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
     const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
     const bordered = borders.some((b) => b !== '0');
@@ -173,7 +178,8 @@ function measure(root) {
       m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
       if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
       if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = hex(field && !el.value ? getComputedStyle(el, '::placeholder').color : cs.color);
+      m.color = hex(hinted ? hint.color : cs.color);
+      if (hinted && hint.opacity < 1) m.color = m.color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
       m.align = cs.textAlign;
     }
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
