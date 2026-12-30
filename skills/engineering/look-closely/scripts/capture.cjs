@@ -296,6 +296,7 @@ async function shoot(o) {
         await page.evaluate(() => { for (const a of document.getAnimations()) try { a.finish(); } catch { a.cancel(); } });
         // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const rows = await target.evaluate(measure);
+        if (!rows.length) shot.warnings.push('nothing visible in the target (transparent?): the PNG is blank');
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
         const fonts = await target.evaluate(unpainted);
@@ -314,7 +315,10 @@ async function shoot(o) {
         }));
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
         else {
-          await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          const png = await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          const [w, h] = [16, 20].map((at) => png.readUInt32BE(at)); // from the PNG header
+          if (clip && (w < Math.floor(clip.width * scale) - 1 || h < Math.floor(clip.height * scale) - 1))
+            shot.warnings.push(`shot cut off at ${w}x${h}, the element is ${Math.round(clip.width * scale)}x${Math.round(clip.height * scale)}: it runs past the page, or sits in an inner scroller`);
           shot.png = file;
         }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
