@@ -103,7 +103,7 @@ This section installs nothing. It is a report, and the user decides what to fix.
 
 ### Section C — Subagent definitions
 
-`jira-intake` dispatches to `exhaustive-reasoner` for Figma and image reading. The other three are
+`jira-intake` and `look-closely` dispatch to `exhaustive-reasoner` for Figma and image reading. The other three are
 what the standing policy in Section D refers to; without them that policy names a roster the reader
 doesn't have.
 
