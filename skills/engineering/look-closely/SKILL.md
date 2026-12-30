@@ -203,9 +203,10 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 > Output a table with columns: width | region | element | Figma | render | severity
 > (major/minor/trivial) | confidence. Estimate px from the tiles. Don't edit anything and
 > don't propose code.
->
-> **Only after your own table:** last round's open deltas were `<list>`. Mark each one
-> fixed, still open, or worse.
+
+**Once its table is back**, send the same reader last round's open deltas and have it mark each
+fixed, still open, or worse. Keep them out of the brief: a reader that has seen the list looks
+for the list. If your harness can't continue a subagent, give a second one the list and tiles.
 
 ## Servers
 
