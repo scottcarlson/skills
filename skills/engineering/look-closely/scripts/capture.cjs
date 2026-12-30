@@ -145,6 +145,14 @@ function forcePaint(root) {
     if (getComputedStyle(el).contentVisibility === 'auto') el.style.setProperty('content-visibility', 'visible', 'important');
 }
 
+// Runs in the page: the shot is taken with the page scrolled, so a sticky child would be caught at its stuck
+// offset, not its place in the layout. `isolation` keeps the stacking context sticky gave it.
+function unstick(root) {
+  for (const el of [root, ...root.querySelectorAll('*')])
+    if (getComputedStyle(el).position === 'sticky')
+      for (const [k, v] of [['position', 'relative'], ['inset', 'auto'], ['isolation', 'isolate']]) el.style.setProperty(k, v, 'important');
+}
+
 async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
@@ -193,6 +201,7 @@ async function shoot(o) {
       const prepare = async (scroll) => {
         if (!(await target.count())) return false;
         await target.evaluate(forcePaint);
+        await target.evaluate(unstick);
         if (scroll && o.selector) await target.scrollIntoViewIfNeeded();
         return true;
       };
