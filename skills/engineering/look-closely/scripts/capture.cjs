@@ -364,8 +364,8 @@ async function shoot(o) {
       if (!locked && !moved && dropped.length) shot.warnings.push(`the page dropped ?${dropped.join(', ?')} from the URL (a redirect or a script): it may not be the page you asked for`);
       const themeId = await page.evaluate(() => window.Shopify?.theme?.id);
       const wanted = asked.searchParams.get('preview_theme_id');
-      const swapped = Boolean(wanted && themeId && String(themeId) !== wanted);
-      if (swapped) shot.warnings.push(`asked for theme ${wanted}, but the store served ${themeId}: deleted, or a wrong id?`);
+      const swapped = Boolean(wanted && (themeId || shot.shop) && String(themeId) !== wanted);
+      if (swapped) shot.warnings.push(`asked for theme ${wanted}, but ${themeId ? `the store served ${themeId}: deleted, or a wrong id?` : "the page doesn't say which theme it is"}`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       // Nothing worth shooting, and a click would time out or press the wrong button. A 404 can be the design.
       if (locked || (shot.status >= 400 && shot.status !== 404)) {
