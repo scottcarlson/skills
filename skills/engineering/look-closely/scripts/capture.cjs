@@ -116,6 +116,8 @@ async function shoot(o) {
   const widths = String(o.widths || '1440,393').split(',').map(Number);
   const scale = Number(o.scale || 1);
   const name = o.name || 'capture';
+  // A retry into the same dir must never report the last run's files as this run's.
+  for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
   const origin = await resolveOrigin(url);
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   const meta = { url, widths, scale, shots: [] };
@@ -181,10 +183,12 @@ async function shoot(o) {
           return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
         }));
         if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
-        else await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+        else {
+          await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+          shot.png = file;
+        }
         if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
-      if (fs.existsSync(file)) shot.png = file;
       meta.shots.push(shot);
       await ctx.close();
     }
@@ -199,7 +203,11 @@ async function compose(o) {
   const [figma, render, prefix] = o._;
   if (!prefix) throw new Error('compose needs <figma.png> <render.png> <out-prefix>');
   const tile = Number(o.tile || 800);
-  fs.mkdirSync(path.dirname(path.resolve(prefix)), { recursive: true });
+  const dir = path.dirname(path.resolve(prefix));
+  fs.mkdirSync(dir, { recursive: true });
+  // A shorter recapture makes fewer tiles: drop the last run's so none are left over.
+  const stale = (f) => f.startsWith(path.basename(prefix)) && /^-(diff|tile-\d+)\.png$/.test(f.slice(path.basename(prefix).length));
+  for (const f of fs.readdirSync(dir).filter(stale)) fs.rmSync(path.join(dir, f));
   const uri = (f) => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
   const browser = await chromium.launch({ args: ['--disable-dev-shm-usage'] });
   try {
