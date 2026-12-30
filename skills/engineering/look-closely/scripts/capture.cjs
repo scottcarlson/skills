@@ -88,7 +88,10 @@ function measure(root) {
   const r0 = root.getBoundingClientRect();
   const px = (v) => Math.round(parseFloat(v) * 10) / 10;
   // SPEC.md holds hex, so convert here rather than leave the arithmetic to whoever compares them.
-  const hex = (c) => c.replace(/rgb\((\d+), (\d+), (\d+)\)/g, (_, ...n) => '#' + n.slice(0, 3).map((v) => (+v).toString(16).padStart(2, '0')).join(''));
+  // Translucent ones become #rrggbb/75%, one token, the way Figma states them.
+  const hex = (c) =>
+    c.replace(/rgba?\((\d+), (\d+), (\d+)(?:, ([\d.]+))?\)/g, (_, r, g, b, a) =>
+      '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('') + (a === undefined ? '' : `/${Math.round(a * 100)}%`));
   const out = [];
   const shut = new Set(); // 0px boxes that clip, as closed accordions do: what's inside keeps its size but can't be seen
   for (const el of [root, ...root.querySelectorAll('*')]) {

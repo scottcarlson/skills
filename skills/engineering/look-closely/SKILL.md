@@ -65,7 +65,7 @@ access, use each 1x PNG's pixel width instead.
   visible element:
   - a text sample;
   - font family, weight, size, line-height, letter-spacing and case;
-  - text and background colour as hex;
+  - text and background colour as hex, with any opacity as `#rrggbb/75%`;
   - padding, gap and margins;
   - width and height;
   - radius, border and shadow;
