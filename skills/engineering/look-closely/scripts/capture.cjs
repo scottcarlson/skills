@@ -58,6 +58,8 @@ function positive(v, flag, whole = true) {
   return n;
 }
 
+const isLocal = (u) => ['127.0.0.1', 'localhost'].includes(u.hostname);
+
 function reachable(host, port) {
   return new Promise((resolve) => {
     const s = net.connect({ host, port, timeout: 1500 }, () => (s.destroy(), resolve(true)));
@@ -70,9 +72,8 @@ function reachable(host, port) {
 // refuses to override Host, so a tiny proxy rewrites it.
 async function resolveOrigin(url) {
   const u = new URL(url);
-  const local = ['127.0.0.1', 'localhost'].includes(u.hostname);
   const port = Number(u.port || (u.protocol === 'https:' ? 443 : 80));
-  if (!local || (await reachable(u.hostname, port))) return { url, close: () => {} };
+  if (!isLocal(u) || (await reachable(u.hostname, port))) return { url, close: () => {} };
   if (!(await reachable('host.docker.internal', port)))
     throw new Error(`nothing listening on ${u.host} or host.docker.internal:${port} — is the dev server running?`);
   const server = http.createServer((req, res) => {
@@ -354,7 +355,8 @@ async function shoot(o) {
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (locked) shot.warnings.push('landed on the store password page, not the page you asked for');
       const place = (u) => u.pathname.replace(/\/$/, ''); // not the origin: myshopify.com redirects to the store's own domain
-      const moved = !locked && place(asked) !== place(landed);
+      // Off a local server is different: the hosted store doesn't have your edits.
+      const moved = !locked && (place(asked) !== place(landed) || (isLocal(asked) && !isLocal(landed)));
       if (moved) shot.warnings.push(`redirected to ${landed.origin === asked.origin ? landed.pathname : landed.href}, not the page you asked for`);
       // Shopify adds parameters of its own, so only the ones asked for count: ?view= picks the template.
       // Not preview_theme_id: Shopify may swap it for a cookie, and `theme` above is the check that it took.
