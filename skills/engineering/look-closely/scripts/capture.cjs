@@ -31,6 +31,13 @@ function args(argv) {
   return out;
 }
 
+// Checked before launching: a 0 would loop forever, and a NaN would fail halfway through a run.
+function positive(v, flag, whole = true) {
+  const n = v === true ? NaN : Number(v);
+  if (!(n > 0) || (whole && !Number.isInteger(n))) throw new Error(`--${flag} needs a positive ${whole ? 'whole ' : ''}number, got "${v}"`);
+  return n;
+}
+
 function reachable(host, port) {
   return new Promise((resolve) => {
     const s = net.connect({ host, port, timeout: 1500 }, () => (s.destroy(), resolve(true)));
@@ -130,8 +137,9 @@ async function shoot(o) {
   const [url] = o._;
   if (!url || !o.out) throw new Error('shoot needs <url> and --out <dir>');
   fs.mkdirSync(o.out, { recursive: true });
-  const widths = String(o.widths || '1440,393').split(',').map(Number);
-  const scale = Number(o.scale || 1);
+  const widths = String(o.widths ?? '1440,393').split(',').map((w) => positive(w, 'widths'));
+  const height = positive(o.height ?? 900, 'height');
+  const scale = positive(o.scale ?? 1, 'scale', false);
   const name = o.name || 'capture';
   // A retry into the same dir must never report the last run's files as this run's.
   for (const w of widths) for (const ext of ['png', 'json']) fs.rmSync(path.join(o.out, `${name}-${w}.${ext}`), { force: true });
@@ -145,7 +153,7 @@ async function shoot(o) {
       // a gutter makes a 393 capture render at 383.)
       const mobile = width < 768;
       const ctx = await browser.newContext({
-        viewport: { width, height: Number(o.height || 900) },
+        viewport: { width, height },
         deviceScaleFactor: scale,
         hasTouch: mobile,
         userAgent: UA,
@@ -221,7 +229,7 @@ async function shoot(o) {
 async function compose(o) {
   const [figma, render, prefix] = o._;
   if (!prefix) throw new Error('compose needs <figma.png> <render.png> <out-prefix>');
-  const tile = Number(o.tile || 800);
+  const tile = positive(o.tile ?? 800, 'tile');
   const dir = path.dirname(path.resolve(prefix));
   fs.mkdirSync(dir, { recursive: true });
   // A shorter recapture makes fewer tiles: drop the last run's so none are left over.
