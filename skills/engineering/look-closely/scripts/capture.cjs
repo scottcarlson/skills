@@ -247,7 +247,7 @@ async function shoot(o) {
       const gone = 'visibility:hidden!important;pointer-events:none!important;';
       const css =
         '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;caret-color:transparent!important}' +
-        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}';
+        'html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}[data-look-closely-hidden]::backdrop{display:none!important}';
       // One bad selector would void the whole CSS rule and leave every pop-up in the shot.
       if (o.hide) await page.evaluate((s) => void document.querySelector(s), o.hide).catch(() => { throw new Error(`--hide is not a valid selector list: ${o.hide}`); });
       await page.addStyleTag({ content: css + (o.hide ? `${o.hide}{opacity:0!important;${gone}& *{${gone}}}` : '') });
@@ -308,10 +308,16 @@ async function shoot(o) {
         // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
         // land on top of the crop.
         const clip = o.selector && (await target.evaluate((t) => {
-          for (const el of document.querySelectorAll('body *')) {
-            const pos = getComputedStyle(el).position;
-            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
-          }
+          const hide = (root) => {
+            for (const el of root.querySelectorAll('*')) {
+              if (el.contains(t) || t.contains(el)) continue;
+              const pos = getComputedStyle(el).position;
+              if (pos === 'fixed' || pos === 'sticky') el.style.setProperty('opacity', '0', 'important'); // a child can undo visibility, not opacity
+              if (el.matches(':modal')) el.setAttribute('data-look-closely-hidden', ''); // its ::backdrop ignores the opacity
+              if (el.shadowRoot) hide(el.shadowRoot); // chat widgets live in one
+            }
+          };
+          hide(document.body);
           const r = t.getBoundingClientRect();
           return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
         }));
