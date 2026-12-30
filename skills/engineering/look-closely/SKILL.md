@@ -93,7 +93,8 @@ section that needs the user (an app block not yet placed, screenshots only they 
 **visually unverified**. Never create themes; use the server, theme and workspace the caller
 gives you. Without subagents, run the eyes and numbers passes yourself and say so. With
 no server and no preview URL, compare any screenshots the caller supplied, once, and mark the
-other sections visually unverified.
+other sections visually unverified. With no Figma reference, mark them all unverified and return.
+If a capture is still invalid after two retries, mark its section unverified and move on.
 
 ## The loop — round N (N ≤ 5)
 
