@@ -7,7 +7,8 @@
 //   node capture.cjs compose <figma.png> <render.png> <out-prefix> [--tile 800]
 //
 // shoot   → <name>-<w>.png (clip of the selector, or full page) + <name>-<w>.json (measurements of
-//           every visible element under it); store/theme/status/warnings as JSON on stdout
+//           every visible element under it, and each ::before/::after that paints something: `size` only, no
+//           position); store/theme/status/warnings as JSON on stdout
 //           Every shot asks for reduced motion and sends a desktop Chrome user agent, whatever the width.
 // compose → <prefix>-diff.png (difference overlay: black = identical) and <prefix>-tile-NN.png
 //           (Figma left | render right, native resolution); hot bands as JSON on stdout
@@ -128,6 +129,36 @@ function measure(root) {
     // CSS can ask for 500 with only 400 loaded: the browser paints 400, or fakes a bold or an italic.
     else if (loaded.length && !loaded.some(fits)) fonts.add(`${name} ${cs.fontWeight}${slant(cs.fontStyle)} (loaded: ${loaded.map((f) => f.weight + slant(f.style)).join(', ')})`);
   };
+  // What a box paints, and the type in it: an element's own, or a pseudo-element's.
+  const paint = (cs) => {
+    const p = {};
+    if (!clear(cs.backgroundColor)) p.bg = hex(cs.backgroundColor);
+    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
+    if (borders.some((b) => b !== '0')) p.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
+    if (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) p.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
+    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
+    if (images.length) p.image = images.join(' + ');
+    // Themes leave shadows switched on at 0% or 0px, on nearly every button and card. Those paint nothing.
+    const shadows = cs.boxShadow.split(/, (?![^(]*\))/).filter((s) => {
+      const [color] = s.match(/^[^)]*\)/) ?? [];
+      return color && !clear(color) && /[1-9]/.test(s.slice(color.length));
+    });
+    if (shadows.length) p.shadow = hex(shadows.join(', '));
+    return p;
+  };
+  const type = (cs, text, color) => {
+    if (text) checkFont(cs, text);
+    return {
+      text: text.slice(0, 40),
+      font: `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`,
+      ...(cs.letterSpacing !== 'normal' && { tracking: cs.letterSpacing }),
+      ...(cs.textTransform !== 'none' && { case: cs.textTransform }),
+      color,
+      align: cs.textAlign,
+    };
+  };
+  const dim = (opacity) => opacity < 1 && { opacity: `${Math.round(opacity * 100)}%` };
+  const round = (cs) => /[1-9]/.test(cs.borderRadius) && { radius: cs.borderRadius };
   const out = [];
   // The part of the page each element's clipping boxes let through, as left, top, right, bottom. What's in a closed
   // accordion, or a carousel's far cards, keeps its size but can't be seen.
@@ -160,44 +191,47 @@ function measure(root) {
     const hinted = hint && hint.opacity !== '0' && !clear(hint.color);
     const ownText = thin(inner) ? '' : field ? el.selectedOptions?.[0]?.text || typed || (hinted ? el.placeholder : '') : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
     const media = /^(IMG|SVG|PICTURE|VIDEO|BUTTON|A|INPUT|SELECT|TEXTAREA)$/i.test(el.tagName);
-    const borders = ['Top', 'Right', 'Bottom', 'Left'].map((s) => (parseFloat(cs[`border${s}Width`]) > 0 ? `${cs[`border${s}Width`]} ${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` : '0'));
-    const bordered = borders.some((b) => b !== '0');
-    const outlined = cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
-    const images = ['background', 'mask'].filter((k) => cs[`${k}Image`] !== 'none');
-    const boxed = !clear(cs.backgroundColor) || bordered || outlined || images.length || cs.boxShadow !== 'none';
+    const painted = paint(cs);
     // A transparent flex/grid wrapper still carries the design's gap and padding.
     const spaced = ['rowGap', 'columnGap', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].some((k) => parseFloat(cs[k]) > 0);
-    if (!ownText && !media && !boxed && !spaced && el !== root) continue;
-    const m = {
-      el: el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : ''),
-      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
-    };
-    if (ownText || field) {
-      if (ownText) checkFont(cs, ownText);
-      m.text = ownText.slice(0, 40);
-      m.font = `${cs.fontFamily.split(',')[0].replace(/"/g, '')} ${cs.fontWeight} ${px(cs.fontSize)}/${px(cs.lineHeight) || cs.lineHeight}`;
-      if (cs.letterSpacing !== 'normal') m.tracking = cs.letterSpacing;
-      if (cs.textTransform !== 'none') m.case = cs.textTransform;
-      m.color = hex(hinted ? hint.color : cs.color);
-      if (hinted && hint.opacity < 1) m.color = m.color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
-      m.align = cs.textAlign;
-    }
+    const name = el.tagName.toLowerCase() + (el.classList.length ? '.' + [...el.classList].slice(0, 2).join('.') : '');
     // Opacity dims everything inside it and isn't in any colour here: Figma states it on the layer.
     let opacity = 1;
     for (let n = el; n instanceof Element; n = n.parentElement) opacity *= getComputedStyle(n).opacity;
-    if (opacity < 1) m.opacity = `${Math.round(opacity * 100)}%`;
-    if (!clear(cs.backgroundColor)) m.bg = hex(cs.backgroundColor);
-    if (bordered) m.border = hex(new Set(borders).size === 1 ? borders[0] : borders.join(' | ')); // top | right | bottom | left
-    if (outlined) m.outline = hex(`${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineColor}`);
-    if (images.length) m.image = images.join(' + ');
-    if (/[1-9]/.test(cs.borderRadius)) m.radius = cs.borderRadius;
-    if (cs.boxShadow !== 'none') m.shadow = hex(cs.boxShadow);
+    // Buttons and cards often draw their border, fill or shadow here. There's no box to ask for, only the CSS size.
+    const pseudos = (thin(inner) ? [] : ['::before', '::after']).flatMap((which) => {
+      const ps = getComputedStyle(el, which);
+      if (/^(none|normal)$/.test(ps.content) || ps.display === 'none' || ps.visibility !== 'visible' || ps.opacity === '0') return [];
+      const text = (ps.content.match(/^"(.*)"$/)?.[1] ?? '').trim();
+      const own = { ...paint(ps), ...(/url\(/.test(ps.content) && { image: 'content' }) };
+      const sum = (...keys) => (ps.boxSizing === 'border-box' ? 0 : keys.reduce((n, k) => n + parseFloat(ps[k]), 0));
+      const size = [ // NaN for an inline one, whose size is auto
+        px(parseFloat(ps.width) + sum('paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth')),
+        px(parseFloat(ps.height) + sum('paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth')),
+      ];
+      if ((!text && !Object.keys(own).length) || size.some((n) => n < 1)) return [];
+      return [{ el: name + which, ...(!size.some(Number.isNaN) && { size }), ...(text && type(ps, text, hex(ps.color))), ...dim(opacity * ps.opacity), ...own, ...round(ps) }];
+    });
+    if (!ownText && !media && !Object.keys(painted).length && !spaced && el !== root) {
+      out.push(...pseudos);
+      continue;
+    }
+    const m = {
+      el: name,
+      box: [r.left - r0.left, r.top - r0.top, r.width, r.height].map(Math.round),
+    };
+    if (ownText || field) {
+      let color = hex(hinted ? hint.color : cs.color);
+      if (hinted && hint.opacity < 1) color = color.replace(/(?:\/(\d+)%)?$/, (_, a = 100) => `/${Math.round(a * hint.opacity)}%`);
+      Object.assign(m, type(cs, ownText, color));
+    }
+    Object.assign(m, dim(opacity), painted, round(cs));
     const pad = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(px);
     if (pad.some(Boolean)) m.pad = pad.join(' ');
     const margin = [cs.marginTop, cs.marginRight, cs.marginBottom, cs.marginLeft].map(px);
     if (margin.some(Boolean)) m.margin = margin.join(' ');
     if (/flex|grid/.test(cs.display) && cs.gap !== 'normal') m.gap = cs.gap;
-    out.push(m);
+    out.push(m, ...pseudos);
   }
   return { rows: out, fonts: [...fonts] };
 }
