@@ -57,6 +57,7 @@ then forgotten:
 - scroll-through painting;
 - frozen animations;
 - clip capture instead of element screenshots;
+- measuring before the screenshot, which can make a carousel re-scroll;
 - no scrollbar gutter;
 - hidden sticky chrome;
 - real-pointer states;

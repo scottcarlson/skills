@@ -38,6 +38,7 @@ user may be on a host that can't open it.
 
 ```
 <ws>/figma/<section>-<w>.png   <ws>/SPEC.md   <ws>/round-N/{captures, diffs, tiles, DELTAS.md}
+<ws>/REPORT.md
 ```
 
 **Figma onto disk, once.** If the reference PNGs and `SPEC.md` already exist, in `<ws>` or
@@ -70,14 +71,19 @@ and call the Figma MCP as its own server instructions direct. Each frame's width
   returns 403 on export-locked files). Hi-fi frames get moved and edited, so when reusing an
   existing `SPEC.md` with Figma reachable, refresh it if that timestamp has moved.
 
-**The server.** Find it; don't assume it. See [Servers](#servers).
+**The server.** Find it; don't assume it. See [Servers](#servers). Then confirm the build it
+serves contains the change under test: work in an unmerged PR isn't on the base branch, and
+you'd be comparing the old version. Any URL works as a target, including a theme preview
+(`https://<domain>/?preview_theme_id=<id>`), which needs no local server. Check that `theme` on
+stdout shows that id. A fix reaches a preview only once it is pushed to that theme, so without
+that, stop after one compare.
 
 **Unattended** (called by another skill or a ticket run, with nobody to answer): never ask and
 never block. Wherever this skill says to ask, put the question in the report and carry on. A
 section that needs the user (an app block not yet placed, screenshots only they can take) is
 **visually unverified**. Never create themes; use the server, theme and workspace the caller
-gives you. Without subagents, run the eyes and numbers passes yourself and say so. If no server
-can be started, mark every section visually unverified and return.
+gives you. Without subagents, run the eyes and numbers passes yourself and say so. If there is
+no server and no preview URL, mark every section visually unverified and return.
 
 ## The loop — round N (N ≤ 5)
 
@@ -236,8 +242,9 @@ and you stop working on it. Ask the user if it blocks the others. Never loop pas
 
 | Looks like | Usually is | Tell |
 | --- | --- | --- |
-| Blank carousel or section | `content-visibility` / lazy load left it unpainted | 0px height warning. The script scrolls everything into view and forces full-page shots to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
-| Old design still showing | change not synced yet, or upload rejected | served CSS lacks the new rule |
+| Blank carousel or section | `content-visibility` / lazy load left it unpainted | "0px tall" warning. The script scrolls everything into view and forces full-page shots to paint, so recapture once; still blank means real. Judge overflow and clipping from a `--selector` capture, not a full-page one |
+| Carousel cards shifted sideways | taking the screenshot made the carousel re-scroll | "a carousel moved" warning. Take x positions from the JSON, not the PNG, diff or tiles |
+| Old design still showing | the served build lacks the change (e.g. it's in an unmerged PR), hasn't synced yet, or the upload was rejected | served CSS lacks the new rule |
 | User sees the old CSS, capture shows the new | their browser cached the stylesheet | ask for a hard refresh |
 | Wrong colours or layout everywhere | wrong store or theme | `shop` / `theme` on stdout |
 | Something covers the section | pop-up or sticky chrome | add `--hide`; the script hides fixed/sticky outside the target |
@@ -256,6 +263,8 @@ text, stray layers) go in the report as notes for the designer.
 - a design note that contradicts its frame.
 
 ## Report
+
+Write it to `<ws>/REPORT.md` as well as returning it, so the triaged result outlives the chat.
 
 One table per section with columns: breakpoint | delta | severity | outcome. The outcome
 is one of: fixed in round N, remaining (design call / stuck / out of scope), or artifact.

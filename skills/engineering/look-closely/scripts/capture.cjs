@@ -53,7 +53,9 @@ async function resolveOrigin(url) {
       { host: 'host.docker.internal', port, path: req.url, method: req.method, headers: { ...req.headers, host: u.host } },
       (r) => (res.writeHead(r.statusCode, r.headers), r.pipe(res)),
     );
-    up.on('error', (e) => (res.writeHead(502), res.end(String(e))));
+    up.on('error', (e) => (res.headersSent || res.writeHead(502), res.end(String(e))));
+    // theme dev holds a hot-reload stream open: drop our side when the browser goes, or node never exits.
+    res.on('close', () => up.destroy());
     req.pipe(up);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -98,6 +100,14 @@ function measure(rootSel) {
     out.push(m);
   }
   return out;
+}
+
+// Runs in the page: where each carousel under root sits, whether it moves by scroll or by transform.
+function rails(root) {
+  return [...root.querySelectorAll('*')]
+    .filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).overflowX !== 'visible')
+    .map((e) => [e.scrollLeft, e.firstElementChild?.getBoundingClientRect().left].map(Math.round))
+    .join();
 }
 
 async function shoot(o) {
@@ -150,36 +160,30 @@ async function shoot(o) {
       if (shot.status >= 400) shot.warnings.push(`HTTP ${shot.status}`);
       if (!shot.shop) shot.warnings.push('no Shopify.shop on the page: error or password page?');
       const file = path.join(o.out, `${name}-${width}.png`);
-      let found = true;
-      if (o.selector) {
-        const loc = page.locator(o.selector).filter({ visible: true }).first();
-        found = (await loc.count()) > 0;
-        if (!found) shot.warnings.push(`no visible match for ${o.selector}: nothing captured or measured`);
-        else {
-          await loc.scrollIntoViewIfNeeded();
-          await page.waitForTimeout(1500);
-          // Clip from the full page instead of an element screenshot: element screenshots scroll
-          // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
-          // land on top of the crop.
-          const clip = await loc.evaluate((t) => {
-            for (const el of document.querySelectorAll('body *')) {
-              const pos = getComputedStyle(el).position;
-              if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('visibility', 'hidden', 'important');
-            }
-            const r = t.getBoundingClientRect();
-            return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
-          });
-          if (clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
-          else await page.screenshot({ path: file, fullPage: true, clip });
-        }
-      } else {
-        await page.waitForTimeout(1000);
-        await page.screenshot({ path: file, fullPage: true });
-      }
-      if (found) {
+      const target = o.selector ? page.locator(o.selector).filter({ visible: true }).first() : page.locator('body');
+      if (!(await target.count())) shot.warnings.push(`no visible match for ${o.selector} (missing, hidden or 0px tall): nothing captured or measured`);
+      else {
+        if (o.selector) await target.scrollIntoViewIfNeeded();
+        await page.waitForTimeout(o.selector ? 1500 : 1000);
+        // Measure before the screenshot: taking it fires a resize, and some carousels re-scroll on resize.
         const rows = await page.evaluate(measure, o.selector || null);
         if (rows.length >= 400) shot.warnings.push('measurements capped at 400 elements: narrow --selector');
         fs.writeFileSync(path.join(o.out, `${name}-${width}.json`), JSON.stringify(rows, null, 1));
+        const before = await target.evaluate(rails);
+        // Clip from the full page instead of an element screenshot: element screenshots scroll
+        // inner rails/carousels. Fixed/sticky chrome outside the target is hidden so it can't
+        // land on top of the crop.
+        const clip = o.selector && (await target.evaluate((t) => {
+          for (const el of document.querySelectorAll('body *')) {
+            const pos = getComputedStyle(el).position;
+            if ((pos === 'fixed' || pos === 'sticky') && !el.contains(t) && !t.contains(el)) el.style.setProperty('visibility', 'hidden', 'important');
+          }
+          const r = t.getBoundingClientRect();
+          return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+        }));
+        if (clip && clip.height < 2) shot.warnings.push(`element is ${Math.round(clip.height)}px tall: unpainted or collapsed, not necessarily missing`);
+        else await page.screenshot({ path: file, fullPage: true, ...(clip && { clip }) });
+        if ((await target.evaluate(rails)) !== before) shot.warnings.push("a carousel moved during the screenshot: don't trust its x positions in the PNG, use the JSON's");
       }
       if (fs.existsSync(file)) shot.png = file;
       meta.shots.push(shot);
